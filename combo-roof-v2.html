@@ -296,6 +296,12 @@ a.back:hover { color:#fff; }
       <div id="canvasWrap3d" style="display:none;"><canvas id="cv3d"></canvas></div>
       <div id="three3dWrap" style="display:none;">
         <div id="three3dNote" style="color:#bbb;font-size:13px;margin:4px 0 6px 0;"></div>
+        <div id="roofMergeBar" style="display:none;align-items:center;gap:10px;flex-wrap:wrap;
+             background:#2a2112;border:1px solid #7a5c1a;border-radius:6px;padding:8px 10px;margin:0 0 8px 0;">
+          <span id="roofMergeMsg" style="color:#ffcf6b;font-size:13px;line-height:1.6;"></span>
+          <button id="btnRoofMerge" class="btn-sm" onclick="toggleRoofMerge()"
+                  style="background:#c8860d;color:#fff;border:0;padding:7px 14px;border-radius:5px;font-size:14px;">合併成一個屋頂</button>
+        </div>
         <div id="three3d" style="width:100%;height:480px;border-radius:6px;overflow:hidden;touch-action:none;"></div>
         <div style="color:#777;font-size:12px;margin-top:6px;line-height:1.7;">
           手指拖曳＝轉動／兩指＝縮放．
@@ -1678,6 +1684,73 @@ function toggle3DView(){
   document.getElementById('btn3dToggle').textContent = is3DView ? '顯示2D俯視圖' : '顯示立體模型';
   if(is3DView){ if(T){ try{ window._three3D.show(); }catch(e){ console.error(e); draw3D(); } } else draw3D(); }
 }
+// ── 一鍵「把全部的間合併成一個屋頂」──────────────────────────────
+// 立體模型畫出不只一座屋頂時(兩間沒貼齊、其中一間被點到轉向、或兩間坡向被切成不同方向)，
+// 就會變成各自長一個屋頂、中脊互相垂直，看起來完全不對。師傅不該被要求先懂「多選→強制合併」
+// 那一串步驟，所以直接在立體模型上面放一顆按鈕。
+function allModularIdx(){
+  return buildings.map((b,i)=>({b,i})).filter(o=>o.b.type!=='deck').map(o=>o.i);
+}
+// 全部的間是不是已經在同一個手動群組裡
+function roofMergedGid(){
+  const idx=allModularIdx();
+  if(idx.length<2) return null;
+  const gid=buildings[idx[0]].groupId;
+  if(gid==null) return null;
+  return idx.every(i=>String(buildings[i].groupId)===String(gid)) ? gid : null;
+}
+function toggleRoofMerge(){
+  const merged=roofMergedGid();
+  if(merged!=null){
+    buildings.forEach(b=>{ if(String(b.groupId)===String(merged)){
+      b.groupId=null;
+      // 合併時被統一掉的坡向，拆回來要還原成師傅原本設的，不要默默留著改過的值
+      if(b._dirBeforeMerge){ b.dir=b._dirBeforeMerge; delete b._dirBeforeMerge; }
+    }});
+    manualGroups=manualGroups.filter(g=>String(g.id)!==String(merged));
+  }else{
+    const idx=allModularIdx();
+    if(idx.length<2) return;
+    // 先把舊的手動群組全部拆掉，避免殘留一個只剩一間的空殼群組
+    const touched=new Set(idx.map(i=>buildings[i].groupId).filter(g=>g!=null).map(String));
+    buildings.forEach(b=>{ if(b.type!=='deck') b.groupId=null; });
+    manualGroups=manualGroups.filter(g=>!touched.has(String(g.id)));
+    const gid=groupIdSeq++;
+    const members=idx.map(i=>buildings[i]);
+    members.forEach(b=>b.groupId=gid);
+    // 坡向一律重設成「中脊走外框長邊」：合併後兩間的 dir 可能本來就不同，
+    // 沿用第一間的會變成中脊橫跨短邊、前後坡不對稱。
+    const {minX,minY,maxX,maxY}=computeBBox(members);
+    const gdir=(maxX-minX)>=(maxY-minY)?'col':'row';
+    members.forEach(b=>{ if(!b._dirBeforeMerge) b._dirBeforeMerge=b.dir||gdir; b.dir=gdir; });
+    manualGroups.push({id:gid, ridgeColMarks:[]});
+    selectedIdxs.clear();
+    if(multiSelectMode) toggleMultiSelect();
+  }
+  calcMats(); draw(); updateGroupBtn(); redraw3DIfActive();
+}
+// 立體模型每次重畫完都叫這個，決定要不要跳提示
+function updRoofMergeBar(unitCount){
+  const bar=document.getElementById('roofMergeBar');
+  const msg=document.getElementById('roofMergeMsg');
+  const btn=document.getElementById('btnRoofMerge');
+  if(!bar) return;
+  const n=allModularIdx().length;
+  if(n<2){ bar.style.display='none'; return; }
+  const merged=roofMergedGid();
+  if(merged!=null){
+    bar.style.display='flex';
+    msg.innerHTML='這 <b>'+n+'</b> 間目前是<b>同一座屋頂</b>（前後坡對稱、中脊一條通到底）。';
+    btn.textContent='拆回各自的屋頂';
+  }else if(unitCount>1){
+    bar.style.display='flex';
+    msg.innerHTML='⚠ 現在是 <b>'+unitCount+'</b> 座各自獨立的屋頂，中脊方向沒對齊、前後坡不會對稱。';
+    btn.textContent='合併成一個屋頂';
+  }else{
+    bar.style.display='none';
+  }
+}
+
 function redraw3DIfActive(){
   if(!is3DView) return;
   if(hasThree()){ try{ window._three3D.build(); return; }catch(e){ console.error(e); } }
@@ -2235,16 +2308,17 @@ function build(){
       const purlinA = Math.max(2, Math.ceil(((flatA-15)-15)/PMAX)+1);
       const purlinB = Math.max(2, Math.ceil(((flatB-15)-15)/PMAX)+1);
 
+      // 斜面高度函式提到外面：下面畫斜樑/桁條時要用同一條線，才不會樑飛出屋頂面
+      const hF=(yv)=> wallH + ((midY-uy)>0 ? g.ridgeH*(yv-uy)/(midY-uy) : 0);
+      const hB=(yv)=> wallH + ((uyy-midY)>0 ? g.ridgeH*(uyy-yv)/(uyy-midY) : 0);
+      const hL=(xv)=> wallH + ((midX-ux)>0 ? g.ridgeH*(xv-ux)/(midX-ux) : 0);
+      const hR=(xv)=> wallH + ((uxx-midX)>0 ? g.ridgeH*(uxx-xv)/(uxx-midX) : 0);
       if(col){
-        const hF=(yv)=> wallH + ((midY-uy)>0 ? g.ridgeH*(yv-uy)/(midY-uy) : 0);
-        const hB=(yv)=> wallH + ((uyy-midY)>0 ? g.ridgeH*(uyy-yv)/(uyy-midY) : 0);
         quad([[ux-ovL,uy-ovF,hF(uy-ovF)],[uxx+ovR,uy-ovF,hF(uy-ovF)],[uxx+ovR,midY,H],[ux-ovL,midY,H]], MAT.ov, null);
         quad([[ux-ovL,midY,H],[uxx+ovR,midY,H],[uxx+ovR,uyy+ovB,hB(uyy+ovB)],[ux-ovL,uyy+ovB,hB(uyy+ovB)]], MAT.ov, null);
         quad([[ux,uy,wallH],[uxx,uy,wallH],[uxx,midY,H],[ux,midY,H]], MAT.roof, MAT.roofLn);
         quad([[ux,midY,H],[uxx,midY,H],[uxx,uyy,wallH],[ux,uyy,wallH]], MAT.roof, MAT.roofLn);
       }else{
-        const hL=(xv)=> wallH + ((midX-ux)>0 ? g.ridgeH*(xv-ux)/(midX-ux) : 0);
-        const hR=(xv)=> wallH + ((uxx-midX)>0 ? g.ridgeH*(uxx-xv)/(uxx-midX) : 0);
         quad([[ux-ovL,uy-ovF,hL(ux-ovL)],[ux-ovL,uyy+ovB,hL(ux-ovL)],[midX,uyy+ovB,H],[midX,uy-ovF,H]], MAT.ov, null);
         quad([[midX,uy-ovF,H],[midX,uyy+ovB,H],[uxx+ovR,uyy+ovB,hR(uxx+ovR)],[uxx+ovR,uy-ovF,hR(uxx+ovR)]], MAT.ov, null);
         quad([[ux,uy,wallH],[ux,uyy,wallH],[midX,uyy,H],[midX,uy,H]], MAT.roof, MAT.roofLn);
@@ -2264,11 +2338,11 @@ function build(){
         // 斜樑：每一組中柱就是兩支斜樑（前後各一）的落腳點，每支雙C 2根
         [-RW*0.55, RW*0.55].forEach(off=>{
           if(col){
-            beam([rp[0]+off, midY, H-PH-RH/2],[rp[0]+off, uy-ovF, wallH-PH-RH/2], RW,RH, MAT.rail);
-            beam([rp[0]+off, midY, H-PH-RH/2],[rp[0]+off, uyy+ovB, wallH-PH-RH/2], RW,RH, MAT.rail);
+            beam([rp[0]+off, midY, H-PH-RH/2],[rp[0]+off, uy-ovF,  hF(uy-ovF)-PH-RH/2],  RW,RH, MAT.rail);
+            beam([rp[0]+off, midY, H-PH-RH/2],[rp[0]+off, uyy+ovB, hB(uyy+ovB)-PH-RH/2], RW,RH, MAT.rail);
           }else{
-            beam([midX, rp[1]+off, H-PH-RH/2],[ux-ovL, rp[1]+off, wallH-PH-RH/2], RH,RW, MAT.rail);
-            beam([midX, rp[1]+off, H-PH-RH/2],[uxx+ovR, rp[1]+off, wallH-PH-RH/2], RH,RW, MAT.rail);
+            beam([midX, rp[1]+off, H-PH-RH/2],[ux-ovL,  rp[1]+off, hL(ux-ovL)-PH-RH/2],  RH,RW, MAT.rail);
+            beam([midX, rp[1]+off, H-PH-RH/2],[uxx+ovR, rp[1]+off, hR(uxx+ovR)-PH-RH/2], RH,RW, MAT.rail);
           }
           all.rail+=2;
         });
@@ -2316,6 +2390,7 @@ function build(){
       + `中柱 <b style="color:#ff3b3b">${all.post}</b> 隻　`
       + `<span style="color:#777">（跟下面材料清單對照，對不起來就是有一邊算錯）</span>`;
   }
+  try{ updRoofMergeBar(roofUnits.length); }catch(e){}
 }
 
 function show(){
