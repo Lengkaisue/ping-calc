@@ -1063,7 +1063,16 @@ function groupBuildings(mods){
     units.push({w:maxX-minX, d:maxY-minY, count:members.length, isRect:true, members, manual:true, dir:gdir, ridgeColMarks});
   });
 
-  // ② 沒手動分組的建物：沿用原本 Union-Find + 矩形判斷邏輯
+  // ② 沒手動分組的建物：Union-Find 找出「貼在一起的一群」，一群＝一座屋頂
+  //
+  // 2026-11-29 師傅：「兩個組合屋一樣高 屋頂怎麼會有高低的問題」「實作不可能分這樣」。
+  // 舊版要「邊貼齊＋寬(或深)完全相同」才算同一群，而且拼不成完整矩形就拆回各自一座屋頂。
+  // 結果兩間只要差一點（其中一間被點到轉向、或坡向切成不同方向），就會各長一座屋頂、
+  // 中脊互相垂直、連高度都不一樣（雙斜中脊高＝半跨距×坡度，跨不同邊就不同高）。
+  // 實作上貼在一起的屋子一定是同一座屋頂蓋過去，所以改成：
+  //   ① 碰到／重疊就算同一群（不再要求邊長相同）
+  //   ② 拼不成矩形(L型缺角)也不拆開，整群用外框當一座屋頂
+  // ②會讓L型的料比實際多一點，方向是「寧可多不可少」，符合師傅一貫要求。
   let autoMembers=mods.filter(b=>b.groupId==null);
   let n=autoMembers.length;
   if(n>0){
@@ -1071,14 +1080,13 @@ function groupBuildings(mods){
     let parent=Array.from({length:n},(_,i)=>i);
     function find(i){ while(parent[i]!==i){ parent[i]=parent[parent[i]]; i=parent[i]; } return i; }
     function union(i,j){ let ri=find(i), rj=find(j); if(ri!==rj) parent[ri]=rj; }
-    const EPS=1; // cm，容許貼齊誤差
+    const EPS=1; // cm，容許貼齊誤差（正值＝允許差一點點也算貼到）
     for(let i=0;i<n;i++) for(let j=i+1;j<n;j++){
       let a=dims[i], b=dims[j];
-      // 上下貼齊：y相接、x起點與寬度都相同（同一列往深度方向疊）
-      let touchV=(Math.abs(a.y+a.d-b.y)<EPS||Math.abs(b.y+b.d-a.y)<EPS)&&Math.abs(a.x-b.x)<EPS&&Math.abs(a.w-b.w)<EPS;
-      // 左右貼齊：x相接、y起點與深度都相同（同一排往寬度方向排開）
-      let touchH=(Math.abs(a.x+a.w-b.x)<EPS||Math.abs(b.x+b.w-a.x)<EPS)&&Math.abs(a.y-b.y)<EPS&&Math.abs(a.d-b.d)<EPS;
-      if(touchV||touchH) union(i,j);
+      // 兩個矩形在 x、y 兩軸都有交集(含剛好碰到)就算貼在一起
+      let ox = Math.min(a.x+a.w, b.x+b.w) - Math.max(a.x, b.x);
+      let oy = Math.min(a.y+a.d, b.y+b.d) - Math.max(a.y, b.y);
+      if(ox >= -EPS && oy >= -EPS) union(i,j);
     }
     let map={};
     for(let i=0;i<n;i++){ let r=find(i); (map[r]=map[r]||[]).push(i); }
@@ -1092,13 +1100,8 @@ function groupBuildings(mods){
       let maxX=Math.max(...idxs.map(i=>dims[i].x+dims[i].w)), maxY=Math.max(...idxs.map(i=>dims[i].y+dims[i].d));
       let area=idxs.reduce((s,i)=>s+dims[i].w*dims[i].d,0);
       let boxArea=(maxX-minX)*(maxY-minY);
-      let isRect=Math.abs(area-boxArea)<1;
-      if(isRect){
-        units.push({w:maxX-minX, d:maxY-minY, count:idxs.length, isRect:true, members:idxs.map(i=>autoMembers[i]), manual:false});
-      } else {
-        // 貼在一起但拼不成完整矩形（例如L型缺角）：拆回個別單間各自算，避免用外框誤算面積
-        idxs.forEach(i=>units.push({w:dims[i].w, d:dims[i].d, count:1, isRect:true, members:[autoMembers[i]], manual:false}));
-      }
+      let isRect=Math.abs(area-boxArea)<1;   // 只拿來標記，不再決定要不要拆開
+      units.push({w:maxX-minX, d:maxY-minY, count:idxs.length, isRect:isRect, members:idxs.map(i=>autoMembers[i]), manual:false});
     });
   }
 
@@ -1730,7 +1733,7 @@ function toggleRoofMerge(){
   calcMats(); draw(); updateGroupBtn(); redraw3DIfActive();
 }
 // 立體模型每次重畫完都叫這個，決定要不要跳提示
-function updRoofMergeBar(unitCount){
+function updRoofMergeBar(unitCount, tops){
   const bar=document.getElementById('roofMergeBar');
   const msg=document.getElementById('roofMergeMsg');
   const btn=document.getElementById('btnRoofMerge');
@@ -1744,7 +1747,12 @@ function updRoofMergeBar(unitCount){
     btn.textContent='拆回各自的屋頂';
   }else if(unitCount>1){
     bar.style.display='flex';
-    msg.innerHTML='⚠ 現在是 <b>'+unitCount+'</b> 座各自獨立的屋頂，中脊方向沒對齊、前後坡不會對稱。';
+    // 牆高一樣但中脊不一樣高，是因為「雙斜中脊高＝半跨距×坡度」——兩間坡向不同就跨不同的邊。
+    // 這個差值直接寫出來，師傅才不用自己量。
+    let gap=0;
+    if(tops && tops.length>1) gap=Math.round(Math.max.apply(null,tops)-Math.min.apply(null,tops));
+    msg.innerHTML='⚠ 現在是 <b>'+unitCount+'</b> 座各自獨立的屋頂，中脊方向沒對齊、前後坡不會對稱。'
+      + (gap>0 ? '<br>牆高一樣，但<b>兩座屋頂的中脊差 '+gap+' 公分</b>——雙斜的中脊高＝半跨距×坡度，兩間坡向不同就會跨到不同的邊。' : '');
     btn.textContent='合併成一個屋頂';
   }else{
     bar.style.display='none';
@@ -2233,6 +2241,7 @@ function build(){
 
   const roofUnits = groupBuildings(modB);
   let all={rail:0, purlin:0, post:0};
+  let unitTops=[];   // 每一座屋頂自己的最高點(中脊/高邊)，用來抓「兩座屋頂不一樣高」
   let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity, topH=0;
 
   roofUnits.forEach(u=>{
@@ -2243,7 +2252,9 @@ function build(){
     minX=Math.min(minX,ux-ovL); maxX=Math.max(maxX,uxx+ovR);
     minY=Math.min(minY,uy-ovF); maxY=Math.max(maxY,uyy+ovB);
 
-    boxEdges(ux,uy,uxx,uyy,wallH, MAT.wallLn);
+    // 牆體照「每一間自己的外框」畫，不要畫整群的外框——L型缺角那種畫外框會看起來
+    // 多出一間不存在的屋子；分開畫也順便看得到兩間的相接面(中柱就落在那裡)
+    u.members.forEach(mb=>{ const dd=bDims(mb); boxEdges(mb.x, mb.y, mb.x+dd.bw, mb.y+dd.bd, wallH, MAT.wallLn); });
 
     const RW=6, RH=12;   // C型鋼 100型：畫成 50x100mm 斷面(略放大才看得見)
     const PW=5, PH=9;
@@ -2297,7 +2308,7 @@ function build(){
           all.post++;
         });
       });
-      topH=Math.max(topH,H);
+      topH=Math.max(topH,H); unitTops.push(H);
     } else {
       const H = wallH + g.ridgeH;
       const col = (g.dir==='col');
@@ -2366,7 +2377,7 @@ function build(){
       };
       if(col){ lay(purlinA, midY, uy-ovF, true); lay(purlinB, midY, uyy+ovB, true); }
       else   { lay(purlinA, midX, ux-ovL, false); lay(purlinB, midX, uxx+ovR, false); }
-      topH=Math.max(topH,H);
+      topH=Math.max(topH,H); unitTops.push(H);
     }
   });
 
@@ -2390,7 +2401,7 @@ function build(){
       + `中柱 <b style="color:#ff3b3b">${all.post}</b> 隻　`
       + `<span style="color:#777">（跟下面材料清單對照，對不起來就是有一邊算錯）</span>`;
   }
-  try{ updRoofMergeBar(roofUnits.length); }catch(e){}
+  try{ updRoofMergeBar(roofUnits.length, unitTops); }catch(e){}
 }
 
 function show(){
