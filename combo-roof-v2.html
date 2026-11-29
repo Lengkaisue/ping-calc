@@ -423,9 +423,17 @@ function computeSeamTs(members, dir){
     }).length;
     if(touching>=2) seams.push(v);               // 兩間共用才是真的相接面
   });
-  if(!seams.length) return [0,1];
+  // ⚠ 2026-11-30 師傅：「這麼大片的屋頂 骨架只需要一組中脊 其他是靠魔法支撐嗎」
+  // 舊版只回傳「內部相接面」，兩端的山牆面被丟掉 → 合併成一座大屋頂時，
+  // 斜樑/中柱只長在中間那條接縫上，兩頭整個懸空。
+  // 正解：**兩端一定各一組，再加上每一條模組相接面**。
+  // （400x1200 那張已驗證實單的接縫是沿著坡向、不在中脊線上，本來就落在 [0,1]，數字不受影響）
   seams.sort((a,b)=>a-b);
-  return seams.map(v=>(v-lo)/span);
+  let ts=[0].concat(seams.map(v=>(v-lo)/span)).concat([1]);
+  // 去重（接縫剛好貼在端點時）
+  let out=[];
+  ts.forEach(t=>{ if(!out.some(o=>Math.abs(o-t)<TOL/span)) out.push(t); });
+  return out;
 }
 
 let bldType='modular';
@@ -1219,8 +1227,13 @@ function calcMats(){
       //   斜樑跟中柱一樣是雙C合併(每組落柱位置2支拼一組)，隻數一律＝組數×2。
       let n=ridgeColN;
       let railPcs=n*2;
-      let spaceA=n>1?+((flatA-30)/(n-1)).toFixed(1):null;
-      let spaceB=n>1?+((flatB-30)/(n-1)).toFixed(1):null;
+      // ▼ 2026-11-30 修正：斜樑是沿著「中脊線」一組一組排下去的，間距要拿中脊長去除，
+      //   不是拿斜面的水平長(flatA/flatB)。舊式 (flatA-30)/(n-1) 在只有2組時從來不會印出來
+      //   (grp>2 才顯示)，所以一直沒被抓到；三間並排 1200 長會印成 140cm，實際是 400cm。
+      //   前後坡的斜樑落在同一條落柱線上，所以兩面間距一樣。
+      let ridgeSpanCm = (dir==='col') ? bw : bd;
+      let railSpace = n>1 ? +(ridgeSpanCm/(n-1)).toFixed(1) : null;
+      let spaceA=railSpace, spaceB=railSpace;
       // ▼ 板材長：雙斜的板材在中脊端要多伸出5cm讓中脊蓋住(實單 7550/6550 vs 斜樑 7350/6350)，
       //   滴水端則是板材比斜樑多15cm(跟單斜同一條規則)，所以板材−斜樑＝20cm。
       //   單斜沒有中脊端，維持板材長＝flatCm(舊版已用實單驗證過的480/465)。
