@@ -130,6 +130,8 @@ details summary{cursor:pointer;font-size:13px;color:var(--sub);font-weight:700;p
       <div class="trow">
         <button id="tReset">回正</button><button id="tFrame">骨架</button>
         <button id="pRot">轉 90°</button><button id="pDel" class="del">刪除</button>
+        <button id="oWin">＋窗</button><button id="oDoor">＋門</button><button id="oSlide">＋落地門</button>
+        <button id="oFlip">換一面牆</button><button id="oDel" class="del">刪門窗</button>
         <button id="btnClear" class="del">清空</button>
         <span class="badge" id="badge" style="display:none"></span>
       </div>
@@ -148,7 +150,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--sub);font-weight:700;p
       <div class="sec">
         <h3>房子</h3>
         <div class="chips" id="addChips"></div>
-        <div class="hint">點規格＝加一間（接在最右邊）。到「平面」拖來拖去排位置，點選後可以轉向、刪除。左邊圖上的「清空」＝全部清掉。</div>
+        <div class="hint">點規格＝加一間（接在最右邊）。到「平面」拖來拖去排位置，點選後可以轉向、刪除、加門窗（門窗可以沿牆拖，會卡在庫板縫上；只看外觀，不影響料單）。左邊圖上的「清空」＝全部清掉。</div>
       </div>
       <div class="sec">
         <h3>屋頂</h3>
@@ -299,7 +301,9 @@ document.querySelectorAll('#viewSeg button').forEach(b=>b.onclick=()=>setView(b.
 function updTools(){
   const show=(id,on)=>$(id).style.display=on?'':'none';
   show('tReset',view==='3d'); show('tFrame',view==='3d');
-  show('pRot',view==='plan'&&selHouse>=0); show('pDel',view==='plan'&&selHouse>=0);
+  show('pRot',view==='plan'&&selHouse>=0&&selOpen<0); show('pDel',view==='plan'&&selHouse>=0&&selOpen<0);
+  ['oWin','oDoor','oSlide'].forEach(id=>show(id,view==='plan'&&selHouse>=0));
+  show('oFlip',view==='plan'&&selOpen>=0); show('oDel',view==='plan'&&selOpen>=0);
   show('btnClear',view!=='draw'&&S&&S.houses.length>0);
 }
 function setView(v){
@@ -396,6 +400,13 @@ function renderPlan(){
     c.fillStyle='#1d2329'; c.font=`700 ${14*dpr}px sans-serif`; c.textAlign='center'; c.textBaseline='middle';
     c.fillText(`${Math.min(h.w,h.d)/100}×${Math.max(h.w,h.d)/100}`, X(h.x+h.w/2), Y(h.y+h.d/2));
   });
+  // 門窗（畫在牆上）
+  (S.openings||[]).forEach((o,k)=>{ const g=openGeom(o); if(!g) return;
+    c.strokeStyle= k===selOpen?'#e8a000':({win:'#3a82c4',door:'#7a5230',slide:'#2a9d8f'})[o.type]; c.lineWidth=(k===selOpen?9:7)*dpr;
+    c.beginPath(); c.moveTo(X(g.p0[0]),Y(g.p0[1])); c.lineTo(X(g.p1[0]),Y(g.p1[1])); c.stroke();
+    c.fillStyle='#1d2329'; c.font=`700 ${11*dpr}px sans-serif`; c.textAlign='center'; c.textBaseline='middle';
+    const mx=(g.p0[0]+g.p1[0])/2+g.n[0]*28, my=(g.p0[1]+g.p1[1])/2+g.n[1]*28;
+    c.fillText(OPEN[o.type].name, X(mx), Y(my)); });
   // 中柱／斜樑線
   if(R.ok){
     c.fillStyle='#c43c2c';
@@ -415,6 +426,12 @@ let drag=null;
 pc.addEventListener('pointerdown',e=>{
   const r=pc.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
   const wx=((e.clientX-r.left)*dpr-pv.ox)/pv.sc, wy=(pv.oy-(e.clientY-r.top)*dpr)/pv.sc;
+  const ok=(S.openings||[]).findIndex(o=>{ const g=openGeom(o); if(!g) return false;
+    const L=Math.hypot(g.p1[0]-g.p0[0],g.p1[1]-g.p0[1]), ux=(g.p1[0]-g.p0[0])/L, uy=(g.p1[1]-g.p0[1])/L;
+    const t=(wx-g.p0[0])*ux+(wy-g.p0[1])*uy, d=Math.abs((wx-g.p0[0])*uy-(wy-g.p0[1])*ux);
+    return t>-10 && t<L+10 && d<30; });
+  if(ok>=0){ selOpen=ok; selHouse=S.openings[ok].h; drag={open:ok,moved:false,pv:{...pv}}; pc.setPointerCapture(e.pointerId); renderPlan(); return; }
+  selOpen=-1;
   const i=S.houses.findIndex(h=>wx>=h.x&&wx<=h.x+h.w&&wy>=h.y&&wy<=h.y+h.d);
   selHouse=i; if(i>=0){ drag={i,dx:wx-S.houses[i].x,dy:wy-S.houses[i].y,moved:false,pv:{...pv}}; pc.setPointerCapture(e.pointerId); }
   renderPlan();
@@ -423,6 +440,10 @@ pc.addEventListener('pointermove',e=>{
   if(!drag) return;
   const r=pc.getBoundingClientRect(), dpr=window.devicePixelRatio||1, v=drag.pv;
   const wx=((e.clientX-r.left)*dpr-v.ox)/v.sc, wy=(v.oy-(e.clientY-r.top)*dpr)/v.sc;
+  if(drag.open!=null){ // 沿牆拖：卡到最近的庫板格
+    const o=S.openings[drag.open], h0=S.houses[o.h], W=wallInfo(h0,o.wall), along=(o.wall==='F'||o.wall==='B')?wx-h0.x:wy-h0.y;
+    const n=Math.max(0,Math.min(W.n-OPEN[o.type].slots, Math.round((along-W.start)/PANEL - OPEN[o.type].slots/2)));
+    if(n!==o.slot){ o.slot=n; drag.moved=true; pv=drag.pv; renderPlanNoFit(); } return; }
   const h=S.houses[drag.i]; let nx=Math.round((wx-drag.dx)/10)*10, ny=Math.round((wy-drag.dy)/10)*10;
   // 貼齊其他房子的邊（35cm 內）
   const snap=35; S.houses.forEach((o,j)=>{ if(j===drag.i) return;
@@ -432,9 +453,33 @@ pc.addEventListener('pointermove',e=>{
   if(nx!==h.x||ny!==h.y){ h.x=nx; h.y=ny; drag.moved=true; R=computeRoof(S); pv=drag.pv; renderPlanNoFit(); }
 });
 function renderPlanNoFit(){ const keep=planFit; planFit=()=>{ const r=pc.getBoundingClientRect(), dpr=window.devicePixelRatio||1; pc.width=r.width*dpr; pc.height=r.height*dpr; }; try{ renderPlan(); } finally { planFit=keep; } }
-pc.addEventListener('pointerup',()=>{ if(drag){ const m=drag.moved; drag=null; if(m) update(true); } });
+pc.addEventListener('pointerup',()=>{ if(drag){ const m=drag.moved, isO=drag.open!=null; drag=null; if(m) (isO?build3D(false):update(true)); } });
 $('pRot').onclick=()=>{ const h=S.houses[selHouse]; if(!h) return; const cx=h.x+h.w/2, cy=h.y+h.d/2; [h.w,h.d]=[h.d,h.w]; h.x=Math.round((cx-h.w/2)/10)*10; h.y=Math.round((cy-h.d/2)/10)*10; update(true); };
-$('pDel').onclick=()=>{ if(selHouse<0) return; S.houses.splice(selHouse,1); selHouse=-1; update(true); };
+$('pDel').onclick=()=>{ if(selHouse<0) return; S.houses.splice(selHouse,1);
+  S.openings=(S.openings||[]).filter(o=>o.h!==selHouse).map(o=>({...o,h:o.h>selHouse?o.h-1:o.h})); selHouse=-1; selOpen=-1; update(true); };
+
+// ═══ 門窗（只看外觀，不影響料單）═══
+// 師傅 12/02：落地門寬約 188、佔兩片庫板，高 256 上下各扣 4＝248。窗／組合屋門尺寸照 combo_house_real.rb。
+const PANEL=95.5;
+const OPEN={ win:{name:'窗',slots:1,w:95.5,h:111.5,sill:85}, door:{name:'門',slots:1,w:95.5,h:204.5,sill:4}, slide:{name:'落地門',slots:2,w:188,h:248,sill:4} };
+let selOpen=-1;
+function wallInfo(h,wall){ const L=(wall==='F'||wall==='B')?h.w:h.d; const n=Math.floor((L-20)/PANEL); return {L,n,start:(L-n*PANEL)/2}; }
+function openGeom(o){ const h=S.houses[o.h]; if(!h) return null; const W=wallInfo(h,o.wall), T=OPEN[o.type];
+  const a0=W.start+o.slot*PANEL+(T.slots*PANEL-T.w)/2, a1=a0+T.w;
+  if(o.wall==='F') return {p0:[h.x+a0,h.y],p1:[h.x+a1,h.y],n:[0,-1]};
+  if(o.wall==='B') return {p0:[h.x+a0,h.y+h.d],p1:[h.x+a1,h.y+h.d],n:[0,1]};
+  if(o.wall==='L') return {p0:[h.x,h.y+a0],p1:[h.x,h.y+a1],n:[-1,0]};
+  return {p0:[h.x+h.w,h.y+a0],p1:[h.x+h.w,h.y+a1],n:[1,0]}; }
+function addOpen(type){ if(selHouse<0) return; S.openings=S.openings||[];
+  const h=S.houses[selHouse], W=wallInfo(h,'F'), T=OPEN[type];
+  const used=S.openings.filter(o=>o.h===selHouse&&o.wall==='F').flatMap(o=>Array.from({length:OPEN[o.type].slots},(_,k)=>o.slot+k));
+  let slot=0; while(slot<=W.n-T.slots && Array.from({length:T.slots},(_,k)=>slot+k).some(v=>used.includes(v))) slot++;
+  if(slot>W.n-T.slots) slot=0;
+  S.openings.push({h:selHouse,wall:'F',slot,type}); selOpen=S.openings.length-1; renderPlan(); build3D(false); }
+$('oWin').onclick=()=>addOpen('win'); $('oDoor').onclick=()=>addOpen('door'); $('oSlide').onclick=()=>addOpen('slide');
+$('oFlip').onclick=()=>{ const o=S.openings[selOpen]; if(!o) return; const order=['F','R','B','L']; o.wall=order[(order.indexOf(o.wall)+1)%4];
+  const W=wallInfo(S.houses[o.h],o.wall); o.slot=Math.min(o.slot,Math.max(0,W.n-OPEN[o.type].slots)); renderPlan(); build3D(false); };
+$('oDel').onclick=()=>{ if(selOpen<0) return; S.openings.splice(selOpen,1); selOpen=-1; renderPlan(); build3D(false); };
 
 // ═══ 施工圖 ═══
 function renderDraw(){
@@ -583,6 +628,17 @@ function build3D(refit){
     m.position.copy(V(h.x+h.w/2, h.y+h.d/2, W/2)); m.castShadow=true; m.receiveShadow=true; root.add(m);
     const e=new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({color:'#5b4630'})); e.position.copy(m.position); root.add(e);
   });
+  (S.openings||[]).forEach(o=>{ const g=openGeom(o); if(!g) return; const T=OPEN[o.type];
+    const grp=new THREE.Group(), fr=new THREE.MeshStandardMaterial({color:o.type==='door'?'#f4f2ee':'#dfe3e6',roughness:.5,metalness:.3});
+    const glass=new THREE.MeshStandardMaterial({color:'#9fc3dc',roughness:.1,metalness:.2,transparent:true,opacity:.55});
+    const box=(w,h,d,m,x,y,z)=>{ const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); b.position.set(x,y,z); b.castShadow=true; grp.add(b); };
+    if(o.type==='door'){ box(T.w,T.h,5,fr,0,T.h/2,0); box(3,14,3,MAT.frame,T.w/2-12,100,3.5); }
+    else { box(T.w,T.h,4,fr,0,T.h/2,0); const n=o.type==='slide'?2:2;
+      for(let k=0;k<n;k++){ const gw=(T.w-10)/n; box(gw-3,T.h-10,1.5,glass,-T.w/2+5+gw*(k+.5),T.h/2,2.5+(k%2)); } }
+    const mx=(g.p0[0]+g.p1[0])/2, my=(g.p0[1]+g.p1[1])/2;
+    grp.position.copy(V(mx+g.n[0]*1.5, my+g.n[1]*1.5, T.sill));
+    grp.rotation.y = (o.wall==='F')?0:(o.wall==='B')?Math.PI:(o.wall==='L')?-Math.PI/2:Math.PI/2;
+    root.add(grp); });
   if(!R.ok){ fit(refit); return; }
   const f=R.frame;
   const dirB=(()=>{ const a=f.toP(0,0), b=f.toP(0,1); return [b[0]-a[0], b[1]-a[1], 0]; })();
