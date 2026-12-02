@@ -255,6 +255,7 @@ export function computeRoof(input) {
     }
     out.drawings.purlinFaces.push({ name: '屋頂', rail: run, n, sp: r1(sp), first: '頭尾兩支切齊斜樑頭尾', from: '高點' });
     out.notes.push(`橫樑 ${n} 排，間距 ${r1(sp)}（不超過 ${s.pmax}），高點第一支切齊斜樑頭`);
+    out.notes.push('包角、中脊、水槽叫的長度比屋頂多的那段是兩支搭接重疊用，不是伸出屋體。');
 
     // 浪板：每 75 一片，長度＝這一片底下屋頂的順坡長
     const nsh = Math.ceil((A1 - A0) / pw - 1e-9);
@@ -277,13 +278,13 @@ export function computeRoof(input) {
       } else if (side === 'b0') {
         const { k, each } = piecesOf(len + 20, 600);
         const kk = add('包角', `橫向包角（${s.trimMat}）`, each, k, k > 1 ? `總長${Math.round(len + 20)}分${k}支` : '');
-        mem({ kind: 'trim', key: kk, label: `橫向包角 ${each}×${k}`, seg, plane: { sl, bLow, W, lift: 22.5 } });
+        mem({ kind: 'trim', key: kk, label: `橫向包角 ${each}×${k}`, pcs: { k, each }, seg, plane: { sl, bLow, W, lift: 22.5 } });
       } else if (s.rules.gutter) {
         const { k, each } = piecesOf(len + 20, 630);
         const gt = s.rules.gutter === true ? '藝術' : s.rules.gutter;
         const kk = add('水槽', `白鐵${gt}水槽`, each, k, gt === '藝術' ? '' : '一支料長 630 是照藝術水槽抓的，一般水槽料長：不確定');
         add('水槽', '水槽封頭', null, 2, '');
-        mem({ kind: 'gutter', key: kk, label: `水槽 ${each}×${k}`, seg, plane: { sl, bLow, W, lift: 0 } });
+        mem({ kind: 'gutter', key: kk, label: `水槽 ${each}×${k}`, pcs: { k, each }, seg, plane: { sl, bLow, W, lift: 0 } });
       }
     });
     if (s.rules.gutter) {
@@ -350,16 +351,17 @@ export function computeRoof(input) {
       const tl = s.rules.gTrim === 'panel20' ? panel + 20 : F.flat + 60;
       const { k, each } = piecesOf(tl, 600);
       const kk = add('包角', `包角（${s.trimMat}）`, each, 2 * k, `${F.name}面 ${s.rules.gTrim === 'panel20' ? `板長${panel}＋20` : `斜面${F.flat}＋60`}${k > 1 ? `分${k}支` : ''}，兩頭`);
-      [A0, A1].forEach((a) => mem({ kind: 'trim', key: kk, label: `包角 ${each}`, gableTrim: { a, b0: bmid, b1: bmid + F.dirb * F.flat, ridgeH, bmid, W, sl, lift: 22.5 } }));
+      [A0, A1].forEach((a) => mem({ kind: 'trim', key: kk, label: `包角 ${each}`, pcs: { k, each }, gableTrim: { a, b0: bmid, b1: bmid + F.dirb * F.flat, ridgeH, bmid, W, sl, lift: 22.5 } }));
     });
     out.panels = sheets;
+    out.notes.push('包角、中脊叫的長度比屋頂多的那段是兩支搭接重疊用，不是伸出屋體。');
     // 中脊
     const ridgeLen = Math.round(pp) + s.rules.ridgeAdd;
     const isLiuli = s.panel.kind === '琉璃瓦';
     const rn = isLiuli ? '半圓中脊' : '一般中脊';
     if (ridgeLen > 600) add('包角', rn, Math.round(ridgeLen / 2), 2, `總長${ridgeLen}對切`);
     else add('包角', rn, ridgeLen, 1, `要切兩段＝${Math.round(ridgeLen / 2)}×2`);
-    mem({ kind: 'ridge', key: `包角|${rn}|`, label: rn, ridge: { a0: A0 - 30, a1: A1 + 30, b: bmid, z: W + ridgeH + 10 + 2.5 + 20 } });
+    mem({ kind: 'ridge', key: `包角|${rn}|`, label: rn, pcs: ridgeLen > 600 ? { k: 2, each: Math.round(ridgeLen / 2) } : null, ridge: { a0: A0, a1: A1, b: bmid, z: W + ridgeH + 10 + 2.5 + 20 } });
     if (s.rules.supportQty != null) add('C型鋼', '斜樑支撐', s.rules.supportLen, s.rules.supportQty, '照這案實單');
     if (isLiuli) { add('配件', '延口瓦', null, sheets, ''); add('配件', '屋頂造型梅花頭', null, 2, ''); }
     add('配件', '1.5" 鍍鋅角鐵', null, s.rules.angles, '鎖外面包角（支數是否隨規模變：不確定）');

@@ -26,15 +26,20 @@ header a{color:#fff;opacity:.6;text-decoration:none;font-size:13px}
 #v3d canvas{display:block;touch-action:none}
 #vplan canvas{display:block;touch-action:none;width:100%;height:100%}
 #vdraw{overflow:auto;background:#f7f8f9;padding:64px 14px 24px}
-.clearbtn{position:absolute;top:62px;left:10px;z-index:5;border:0;background:rgba(255,255,255,.95);color:var(--bad);font-weight:700;font-size:14px;
-  padding:8px 14px;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.12);cursor:pointer}
-.clearbtn.arm{background:var(--bad);color:#fff}
-.seg{position:absolute;top:10px;left:10px;display:flex;background:rgba(255,255,255,.92);border-radius:10px;
-  box-shadow:0 2px 10px rgba(0,0,0,.12);padding:3px;z-index:5}
+
+.tbar{position:absolute;top:10px;left:10px;right:10px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:6px;pointer-events:none}
+.tbar>*{pointer-events:auto}
+.trow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.trow button{border:0;background:rgba(255,255,255,.95);box-shadow:0 2px 8px rgba(0,0,0,.12);border-radius:10px;padding:8px 12px;font-size:14px;font-weight:700;cursor:pointer}
+.trow button.on{background:#ffe7c2}
+.trow .del{color:var(--bad)}
+.trow .arm{background:var(--bad)!important;color:#fff}
+.seg{display:flex;background:rgba(255,255,255,.92);border-radius:10px;
+  box-shadow:0 2px 10px rgba(0,0,0,.12);padding:3px}
 .seg button{border:0;background:none;padding:8px 14px;border-radius:8px;font-size:14px;font-weight:600;color:var(--sub);cursor:pointer}
 .seg button.on{background:var(--ink);color:#fff}
-.badge{position:absolute;top:10px;right:10px;z-index:5;background:rgba(255,255,255,.95);border-radius:10px;padding:7px 11px;
-  font-size:13px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.12);cursor:pointer;max-width:46%}
+.badge{background:rgba(255,255,255,.95);border-radius:10px;padding:7px 11px;
+  font-size:13px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.12);cursor:pointer;white-space:nowrap}
 .badge.ok{color:var(--ok)} .badge.bad{color:var(--bad)} .badge.est{color:#9a6a00}
 .warn{position:absolute;left:10px;right:10px;bottom:10px;z-index:5;background:#fff4e0;border:1px solid #f0c27a;color:#7a4b00;
   border-radius:10px;padding:9px 12px;font-size:13px;line-height:1.6;display:none}
@@ -42,14 +47,7 @@ header a{color:#fff;opacity:.6;text-decoration:none;font-size:13px}
   box-shadow:0 4px 18px rgba(0,0,0,.18);font-size:14px;display:none;max-width:calc(100% - 20px)}
 .info b{font-size:16px}
 .info .x{margin-left:12px;border:0;background:var(--chip);border-radius:6px;padding:2px 8px;cursor:pointer}
-.tools{position:absolute;right:10px;bottom:10px;z-index:5;display:flex;flex-direction:column;gap:6px}
-.tools button{width:42px;height:42px;border-radius:10px;border:0;background:rgba(255,255,255,.95);
-  box-shadow:0 2px 8px rgba(0,0,0,.15);font-size:13px;font-weight:700;cursor:pointer}
-.planbar{position:absolute;left:10px;bottom:10px;z-index:5;display:none;gap:6px;background:#fff;border-radius:12px;padding:6px;
-  box-shadow:0 4px 14px rgba(0,0,0,.15)}
-.planbar button{border:0;background:var(--chip);border-radius:8px;padding:9px 12px;font-weight:600;cursor:pointer}
-.planbar .del{color:var(--bad)}
-.planhint{position:absolute;left:0;right:0;top:86px;text-align:center;font-size:12px;color:var(--sub);pointer-events:none}
+.planhint{position:absolute;left:0;right:0;bottom:84px;text-align:center;font-size:12px;color:var(--sub);pointer-events:none}
 
 /* 右側面板 */
 .panel{background:var(--bg);overflow:auto;min-height:0;border-left:1px solid var(--line)}
@@ -124,21 +122,23 @@ details summary{cursor:pointer;font-size:13px;color:var(--sub);font-weight:700;p
 </header>
 <div class="body">
   <div class="stage" id="stage">
-    <button class="clearbtn" id="btnClear">清空</button>
-    <div class="seg" id="viewSeg">
-      <button data-v="3d" class="on">立體</button><button data-v="plan">平面</button><button data-v="draw">施工圖</button>
+    <!-- 師傅 12/02：「圖面那邊的功能鍵不能整合一下嗎 左右都有」→ 全部收在左上角一排 -->
+    <div class="tbar">
+      <div class="seg" id="viewSeg">
+        <button data-v="3d" class="on">立體</button><button data-v="plan">平面</button><button data-v="draw">施工圖</button>
+      </div>
+      <div class="trow">
+        <button id="tReset">回正</button><button id="tFrame">骨架</button>
+        <button id="pRot">轉 90°</button><button id="pDel" class="del">刪除</button>
+        <button id="btnClear" class="del">清空</button>
+        <span class="badge" id="badge" style="display:none"></span>
+      </div>
     </div>
-    <div class="badge" id="badge" style="display:none"></div>
     <div class="view" id="v3d"></div>
     <div class="view" id="vplan" style="display:none"><canvas id="planCv"></canvas><div class="planhint">拖房子＝移位（會自動貼齊）　點一下＝選取</div></div>
     <div class="view" id="vdraw" style="display:none"></div>
     <div class="warn" id="warn"></div>
     <div class="info" id="info"></div>
-    <div class="tools" id="tools3d">
-      <button id="tReset" title="回正">回正</button>
-      <button id="tFrame" title="骨架">骨架</button>
-    </div>
-    <div class="planbar" id="planbar"><button id="pRot">轉 90°</button><button id="pDel" class="del">刪除</button></div>
   </div>
 
   <div class="panel" id="panel">
@@ -235,7 +235,7 @@ function modified(){ return presetSnap && JSON.stringify(S)!==presetSnap; }
 
 function update(refit){
   R = computeRoof(S);
-  renderBadge(); renderOrder(); renderWarn(); renderPlan(); renderDraw(); build3D(refit);
+  renderBadge(); renderOrder(); renderWarn(); renderPlan(); renderDraw(); build3D(refit); updTools();
   const p = PRESETS.find(x=>x.id===presetId);
   $('caseName').textContent = p ? (p.name + (modified()?'（已修改）':'')) : '';
   $('ordCount').textContent = R.ok ? `(${R.order.filter(i=>i.cat!=='自備').length})` : '';
@@ -296,10 +296,16 @@ document.querySelectorAll('.ptabs button').forEach(b=>b.onclick=()=>{
   $('pSet').style.display=b.dataset.p==='set'?'':'none'; $('pOrder').style.display=b.dataset.p==='order'?'':'none';
 });
 document.querySelectorAll('#viewSeg button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+function updTools(){
+  const show=(id,on)=>$(id).style.display=on?'':'none';
+  show('tReset',view==='3d'); show('tFrame',view==='3d');
+  show('pRot',view==='plan'&&selHouse>=0); show('pDel',view==='plan'&&selHouse>=0);
+  show('btnClear',view!=='draw'&&S&&S.houses.length>0);
+}
 function setView(v){
   view=v; document.querySelectorAll('#viewSeg button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));
   $('v3d').style.display=v==='3d'?'':'none'; $('vplan').style.display=v==='plan'?'':'none'; $('vdraw').style.display=v==='draw'?'':'none';
-  $('tools3d').style.display=v==='3d'?'':'none'; $('btnClear').style.display=v==='draw'?'none':''; $('planbar').style.display=(v==='plan'&&selHouse>=0)?'flex':'none';
+  updTools();
   $('info').style.display='none';
   if(v==='3d') resize3D(); if(v==='plan') renderPlan();
 }
@@ -403,7 +409,7 @@ function renderPlan(){
   // 高點箭頭
   if(R.ok && S.type==='single'){ const t={front:'▼ 高點在前',back:'▲ 高點在後',left:'◀ 高點在左',right:'高點在右 ▶'}[S.high];
     c.fillStyle='#e8711c'; c.font=`700 ${13*dpr}px sans-serif`; c.fillText(t, 110*dpr, 66*dpr); }
-  $('planbar').style.display=(view==='plan'&&selHouse>=0)?'flex':'none';
+  updTools();
 }
 let drag=null;
 pc.addEventListener('pointerdown',e=>{
@@ -526,6 +532,14 @@ function resize3D(){ if(!renderer) return; const r=$('v3d').getBoundingClientRec
   renderer.setSize(r.width,r.height); camera.aspect=r.width/r.height; camera.updateProjectionMatrix(); }
 
 // 沿 d 方向把斷面（u,v）拉伸：u→side、v→up
+function pieces(p0,p1,pcs,make){
+  const L=Math.hypot(p1[0]-p0[0],p1[1]-p0[1],p1[2]-p0[2]);
+  if(!pcs || pcs.k<=1 || L<1) return [make(p0,p1)];
+  const out=[], step=(L-pcs.each)/(pcs.k-1), e=Math.min(pcs.each,L);
+  for(let i=0;i<pcs.k;i++){ const t0=i*step/L, t1=Math.min(1,t0+e/L), z=i*0.3;
+    const a=p0.map((v,j)=>v+(p1[j]-v)*t0+(j===2?z:0)), b=p0.map((v,j)=>v+(p1[j]-v)*t1+(j===2?z:0)); out.push(make(a,b)); }
+  return out;
+}
 function extrudeAlong(shape, p0, p1, up, mat, side){
   const a=V(...p0), b=V(...p1), d=b.clone().sub(a); const len=d.length(); if(len<0.01) return null;
   d.normalize(); let n=V(...up).sub(V(0,0,0)); n.sub(d.clone().multiplyScalar(n.dot(d))).normalize();
@@ -616,16 +630,14 @@ function build3D(refit){
     if(m.seg){ const P=m.plane, z=b=>P.W+P.sl*(P.bLow-b)+(m.kind==='gutter'?-4:22.5);
       p0=[...f.toP(...m.seg.p), z(m.seg.p[1])]; p1=[...f.toP(...m.seg.q), z(m.seg.q[1])]; }
     else { const G=m.gableTrim, z=b=>G.W+G.ridgeH-G.sl*Math.abs(b-G.bmid)+G.lift; p0=[...f.toP(G.a,G.b0), z(G.b0)]; p1=[...f.toP(G.a,G.b1), z(G.b1)]; }
-    const mesh = m.kind==='gutter'
-      ? extrudeAlong(gutterShape(), p0, p1, [0,0,1], MAT.gutter, outwardSide(p0,p1))
-      : extrudeAlong(trimShape(), p0, p1, [0,0,1], MAT.trim, outwardSide(p0,p1));
-    if(mesh && frameOnly) mesh.visible=false;
-    addMesh(mesh,m.key,m.label);
+    const side=outwardSide(p0,p1);
+    pieces(p0,p1,m.pcs,(a,b)=> m.kind==='gutter' ? extrudeAlong(gutterShape(), a, b, [0,0,1], MAT.gutter, side) : extrudeAlong(trimShape(), a, b, [0,0,1], MAT.trim, side))
+      .forEach(mesh=>{ if(mesh && frameOnly) mesh.visible=false; addMesh(mesh,m.key,m.label); });
   });
   R.members.filter(m=>m.kind==='ridge').forEach(m=>{
     const r=m.ridge, p0=[...f.toP(r.a0,r.b), r.z], p1=[...f.toP(r.a1,r.b), r.z];
     const s=new THREE.Shape(); s.moveTo(-15,-3); s.lineTo(0,1.5); s.lineTo(15,-3); s.lineTo(15,-3.4); s.lineTo(0,1.1); s.lineTo(-15,-3.4); s.closePath();
-    const mesh=extrudeAlong(s,p0,p1,[0,0,1],MAT.trim,1); if(mesh&&frameOnly) mesh.visible=false; addMesh(mesh,m.key,m.label);
+    pieces(p0,p1,m.pcs,(a,b)=>extrudeAlong(s,a,b,[0,0,1],MAT.trim,1)).forEach(mesh=>{ if(mesh&&frameOnly) mesh.visible=false; addMesh(mesh,m.key,m.label); });
   });
   if(selKey) applyHighlight();
   fit(refit);
@@ -677,7 +689,7 @@ function applyHighlight(){
   if(!selKey) return; (meshesByKey.get(selKey)||[]).forEach(m=>{ m.userData.orig=m.material; m.material=hiMat; });
 }
 $('tReset').onclick=()=>fit(true);
-$('tFrame').onclick=()=>{ frameOnly=!frameOnly; $('tFrame').style.background=frameOnly?'#ffe7c2':''; build3D(false); };
+$('tFrame').onclick=()=>{ frameOnly=!frameOnly; $('tFrame').classList.toggle('on',frameOnly); build3D(false); };
 window.addEventListener('resize',()=>{ resize3D(); renderPlan(); });
 
 // 開場：網址帶 #新化 之類可直接開某一案；預設開新化
