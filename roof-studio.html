@@ -67,10 +67,10 @@ header a{color:#fff;opacity:.6;text-decoration:none;font-size:13px}
 .row{display:flex;align-items:center;gap:10px;margin:8px 0}
 .row label{width:84px;font-size:14px;color:var(--sub);flex:none}
 .row select,.row input{flex:1;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;font-size:15px}
-.stepper{display:flex;align-items:center;gap:0;flex:1}
+.stepper{display:flex;align-items:center;gap:0;flex:1;min-width:0}
 .stepper button{width:42px;height:40px;border:1px solid var(--line);background:#fff;font-size:20px;cursor:pointer}
 .stepper button:first-child{border-radius:9px 0 0 9px} .stepper button:last-child{border-radius:0 9px 9px 0}
-.stepper input{flex:1;height:40px;text-align:center;border:1px solid var(--line);border-left:0;border-right:0;border-radius:0;font-size:16px;font-weight:700}
+.stepper input{flex:1;min-width:0;width:0;height:40px;text-align:center;border:1px solid var(--line);border-left:0;border-right:0;border-radius:0;font-size:16px;font-weight:700}
 .segs{display:flex;gap:6px;flex:1}
 .segs button{flex:1;border:1px solid var(--line);background:#fff;border-radius:9px;padding:9px 4px;font-weight:600;cursor:pointer}
 .segs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -141,11 +141,6 @@ details summary{cursor:pointer;font-size:13px;color:var(--sub);font-weight:700;p
     <div class="ptabs"><button data-p="set" class="on">設定</button><button data-p="order">料單 <span id="ordCount"></span></button></div>
 
     <div id="pSet">
-      <div class="sec">
-        <h3>從做過的案子開始</h3>
-        <div class="case-list" id="caseList"></div>
-        <div class="hint">「實單」＝師傅真的叫過的料，料單會自動跟實單逐項比對。</div>
-      </div>
       <div class="sec">
         <h3>房子</h3>
         <div class="chips" id="addChips"></div>
@@ -239,7 +234,7 @@ function update(refit){
   R = computeRoof(S);
   renderBadge(); renderOrder(); renderWarn(); renderPlan(); renderDraw(); build3D(refit);
   const p = PRESETS.find(x=>x.id===presetId);
-  $('caseName').textContent = p ? (p.name + (modified()?'（已修改）':'')) : '自訂';
+  $('caseName').textContent = p ? (p.name + (modified()?'（已修改）':'')) : '';
   $('ordCount').textContent = R.ok ? `(${R.order.filter(i=>i.cat!=='自備').length})` : '';
   document.querySelectorAll('.case-item').forEach(el=>el.classList.toggle('on', el.dataset.id===presetId));
 }
@@ -278,7 +273,7 @@ SIZES.forEach(([w,d])=>{ const b=document.createElement('button'); b.className='
   b.onclick=()=>{ addHouse(w*100,d*100); }; $('addChips').appendChild(b); });
 PRESETS.forEach(p=>{ const d=document.createElement('div'); d.className='case-item'; d.dataset.id=p.id;
   d.innerHTML=`<span style="flex:1">${p.name}</span><span class="t ${p.tag==='實單'?'':'est'}">${p.tag}</span>`;
-  d.onclick=()=>loadPreset(p.id); $('caseList').appendChild(d); });
+  d.onclick=()=>loadPreset(p.id); if($('caseList')) $('caseList').appendChild(d); });
 $('btnClear').onclick=()=>{ S.houses=[]; selHouse=-1; update(true); };
 function addHouse(w,d){
   // 6米邊預設朝前（橫放），接在最右邊
@@ -676,7 +671,13 @@ $('tFrame').onclick=()=>{ frameOnly=!frameOnly; $('tFrame').style.background=fra
 window.addEventListener('resize',()=>{ resize3D(); renderPlan(); });
 
 // 開場：網址帶 #新化 之類可直接開某一案；預設開新化
-const start=(location.hash||'').slice(1); loadPreset(PRESETS.some(p=>p.id===start)?start:'xinhua');
+// 師傅 12/02：右邊「做過的案子」不需要 → 拿掉清單，打開就是一間 3x6 單斜，自己加房子改。
+// （範本仍留在 roof-engine.js 給我驗算用；網址加 #xinhua 之類可以直接開那一案對照）
+function newBlank(){
+  S = JSON.parse(JSON.stringify(DEFAULTS)); S.houses=[{x:0,y:0,w:600,d:300}];
+  presetId=null; presetSnap=null; selHouse=-1; selKey=null; syncForm(); update(true);
+}
+const start=(location.hash||'').slice(1); if(PRESETS.some(p=>p.id===start)) loadPreset(start); else newBlank();
 window.__studio={get S(){return S;}, get R(){return R;}, loadPreset, setView, look:(e,t)=>{ camera.position.set(...e); controls.target.set(...t); controls.update(); }};
 </script>
 </body>
