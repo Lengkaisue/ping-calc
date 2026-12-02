@@ -28,6 +28,16 @@ export const DEFAULTS = {
     cMaxPiece: 700,        // 橫樑超過這個長度就在斜樑線上斷開（4x6 660 一支、新化 1240 斷兩支）
     gutter: false,         // 低點水槽：false 不要／'一般' 白鐵一般水槽／'藝術' 白鐵藝術水槽
     gutterSpare: 0,        // 水槽架備用
+    // ── 雙斜細部（預設＝兩間4x6雙斜實單；玉井實單另外覆寫）──
+    gPanelAdd: 5,          // 板長＝斜面長＋這個（中脊端多伸）
+    gRailCut: 15,          // 斜樑＝斜面長－這個（滴水端）
+    gTrim: 'flat60',       // 包角：flat60＝斜面長＋60（超過600對切）／panel20＝板長＋20
+    ridgeAdd: 60,          // 中脊＝屋頂長＋這個
+    supportLen: 100, supportQty: null,   // 斜樑支撐長度、支數（null＝組數×2）
+    angles: 5,             // 1.5" 角鐵支數
+    purlinCut: 0,          // 每段橫樑再扣（玉井 596/446＝600/450 各扣4）
+    screws: null,          // {panel, c, nail} 包數直接照單；null＝照規則算
+    extras: [],            // 這案固定要叫的其他料 [分類, 品名, 長, 數量, 說明]
   },
 };
 
@@ -177,11 +187,12 @@ export function computeRoof(input) {
   const lines = uniqSorted(R.flatMap((r) => [r.a0, r.a1]));     // 斜樑線＝每間的牆線（兩端＋相接面）
   const pw = s.panel.w;
 
-  if (s.type === 'gable' && !rect) {
+  if (s.type === 'none') {
     out.ok = false;
-    out.warnings.push('L型雙斜：交接處（天溝、板子斜切）的做法還沒拿到實單，先不算。給一張做過的 L 型雙斜叫料單就能補上。');
+    out.warnings.push('房子排好後，在右邊「屋頂」選單斜或雙斜，屋頂才會蓋上去。');
     return finish();
   }
+  if (s.type === 'gable' && !rect) out.notes.push('L型雙斜：屋頂照外框蓋成一整片長方形，缺角那塊當走廊（玉井實單的做法）。轉角要不要立柱、單上沒寫。');
 
   if (s.type === 'single') single(); else gable();
   return finish();
@@ -305,13 +316,13 @@ export function computeRoof(input) {
     out.drawings.posts.push({ len: ridgeH, hi: ridgeH, lo: r1(ridgeH - sl * 5), deg: r1(Math.atan(sl) * 180 / Math.PI), depth: 10, gable: true });
     let sheets = 0;
     faces.forEach((F) => {
-      const rail = F.flat - 15, panel = F.flat + 5;
+      const rail = F.flat - s.rules.gRailCut, panel = F.flat + s.rules.gPanelAdd;
       lines.forEach((L, li) => {
         const off = li === 0 ? 5 : li === lines.length - 1 ? -5 : 0, ac = L + off;
         const k = add('C型鋼', `${F.name}斜樑`, rail, 2, '雙C 一組2支');
         const bs = bmid, be = bmid + F.dirb * rail;
         mem({ kind: 'rafter', key: k, label: `${F.name}斜樑 ${rail}`, a: ac, dbl: true, p0: P3(ac, bs, zAt(bs)), p1: P3(ac, be, zAt(be)) });
-        if (F === faces[0]) add('C型鋼', '斜樑支撐', 100, 2, '每組斜樑一組（實單 100×4；長度會不會隨跨距變：不確定）');
+        if (F === faces[0] && s.rules.supportQty == null) add('C型鋼', '斜樑支撐', s.rules.supportLen, 2, '每組斜樑一組（實單 100×4；長度會不會隨跨距變：不確定）');
       });
       // 橫樑：配置長＝斜樑長−15（首支從中脊端內縮15）
       const run = rail - 15;
@@ -320,7 +331,7 @@ export function computeRoof(input) {
         const d = 15 + sp * k;                                   // 從中脊端內縮15起，每 sp 一支
         const b = bmid + F.dirb * Math.min(d, rail - 2.5);
         splitOnLines(A0, A1, lines, s.rules.cMaxPiece).forEach(([p0, p1]) => {
-          const len = Math.round(p1 - p0);
+          const len = Math.round(p1 - p0) - s.rules.purlinCut;
           const kk = add('C型鋼', '橫樑', len, 1, '');
           const z = zAt(b) + 10;
           mem({ kind: 'purlin', key: kk, label: `橫樑 ${len}（${F.name}面）`, b, a0: p0, a1: p1, p0: P3(p0, b, z), p1: P3(p1, b, z) });
@@ -336,20 +347,23 @@ export function computeRoof(input) {
         mem({ kind: 'sheet', key: kk, label: `${F.name}面浪板 ${panel}`, a0, a1, b0: Math.min(b0, b1), b1: Math.max(b0, b1), gable: { ridgeH, bmid, W, lift: 20, sl } });
       }
       // 包角：每面兩頭（斜面長＋60，超過600分支）
-      const { k, each } = piecesOf(F.flat + 60, 600);
-      const kk = add('包角', `包角（${s.trimMat}）`, each, 2 * k, `${F.name}面 斜面${F.flat}＋60${k > 1 ? `分${k}支` : ''}，兩頭`);
+      const tl = s.rules.gTrim === 'panel20' ? panel + 20 : F.flat + 60;
+      const { k, each } = piecesOf(tl, 600);
+      const kk = add('包角', `包角（${s.trimMat}）`, each, 2 * k, `${F.name}面 ${s.rules.gTrim === 'panel20' ? `板長${panel}＋20` : `斜面${F.flat}＋60`}${k > 1 ? `分${k}支` : ''}，兩頭`);
       [A0, A1].forEach((a) => mem({ kind: 'trim', key: kk, label: `包角 ${each}`, gableTrim: { a, b0: bmid, b1: bmid + F.dirb * F.flat, ridgeH, bmid, W, sl, lift: 22.5 } }));
     });
     out.panels = sheets;
     // 中脊
-    const ridgeLen = Math.round(pp) + 60;
+    const ridgeLen = Math.round(pp) + s.rules.ridgeAdd;
     const isLiuli = s.panel.kind === '琉璃瓦';
     const rn = isLiuli ? '半圓中脊' : '一般中脊';
     if (ridgeLen > 600) add('包角', rn, Math.round(ridgeLen / 2), 2, `總長${ridgeLen}對切`);
     else add('包角', rn, ridgeLen, 1, `要切兩段＝${Math.round(ridgeLen / 2)}×2`);
     mem({ kind: 'ridge', key: `包角|${rn}|`, label: rn, ridge: { a0: A0 - 30, a1: A1 + 30, b: bmid, z: W + ridgeH + 10 + 2.5 + 20 } });
-    if (isLiuli) { add('配件', '筵口瓦', null, sheets, ''); add('配件', '梅花頭', null, 2, ''); }
-    add('配件', '1.5" 鍍鋅角鐵', null, 5, '鎖外面包角（實單固定5支，是否隨規模變：不確定）');
+    if (s.rules.supportQty != null) add('C型鋼', '斜樑支撐', s.rules.supportLen, s.rules.supportQty, '照這案實單');
+    if (isLiuli) { add('配件', '延口瓦', null, sheets, ''); add('配件', '屋頂造型梅花頭', null, 2, ''); }
+    add('配件', '1.5" 鍍鋅角鐵', null, s.rules.angles, '鎖外面包角（支數是否隨規模變：不確定）');
+    (s.rules.extras || []).forEach(([c, n, l, q, note]) => add(c, n, l, q, note || '照這案實單'));
   }
 
   function trimsFromOutline(cb) {
@@ -368,9 +382,10 @@ export function computeRoof(input) {
     if (out.ok) {
       const kind = s.panel.kind;
       const sz = kind === '琉璃瓦' ? '3.5"' : kind === '三合一' ? '2.5"' : '2"';
-      add('螺絲', `${sz} 白鐵頭自攻螺絲（浪板用）`, null, Math.max(3, Math.ceil((out.panels || 0) / 4)), '包');
-      add('螺絲', '1" 自攻螺絲（C型鋼接合）', null, s.houses.length, '包');
-      add('螺絲', '1" 尖釘（封邊/收頭）', null, s.houses.length, '包');
+      const sc = s.rules.screws;
+      add('螺絲', `${sz} 白鐵頭自攻螺絲（浪板用）`, null, sc ? sc.panel : Math.max(3, Math.ceil((out.panels || 0) / 4)), '包');
+      add('螺絲', '1" 自攻螺絲（C型鋼接合）', null, sc ? sc.c : s.houses.length, '包');
+      add('螺絲', '1" 尖釘（封邊/收頭）', null, sc ? sc.nail : s.houses.length, '包');
     }
     const catOrder = ['C型鋼', '浪板', '包角', '水槽', '配件', '螺絲', '自備'];
     out.order = [...items.values()].sort((x, y) => (catOrder.indexOf(x.cat) - catOrder.indexOf(y.cat)) || (x.order - y.order));
@@ -430,6 +445,22 @@ export const PRESETS = [
     expectNote: '實單橫樑寫 5000×19，師傅確認是寫錯，正確 20（前11＋後9）；中脊實單 2800×2＝560 對切',
   },
   {
+    id: 'yujing', name: '玉井　4x6 兩間 L 型　雙斜 7×10.5', tag: '實單',
+    state: {
+      // 左邊 4x6 橫放（靠後），右邊 4x6 直放；缺角在左前＝走廊。前在圖面下方。
+      houses: [{ x: 0, y: 200, w: 600, d: 400 }, { x: 600, y: 0, w: 400, d: 600 }],
+      type: 'gable', axis: 'y', sr: 2, ov: { F: 50, B: 50, L: 0, R: 50 },
+      cType: '100', cThick: 2.5, panel: { kind: '琉璃瓦', mat: '白鐵烤漆', color: '鐵灰', w: 75 },
+      rules: { cMaxPiece: 700, gPanelAdd: 0, gRailCut: 17, gTrim: 'panel20', ridgeAdd: 30, supportLen: 60, supportQty: 2,
+        angles: 3, purlinCut: 4, screws: { panel: 3, c: 1, nail: 1 },
+        extras: [['配件', '固定座 4孔', null, 20, '照單（鎖哪裡、怎麼抓：待問）'], ['配件', '固定座 2孔', null, 30, '照單（鎖哪裡、怎麼抓：待問）']] },
+    },
+    expect: [['C型鋼', '*', 60, 8], ['C型鋼', '*斜樑', 333, 12], ['C型鋼', '橫樑', 596, 12], ['C型鋼', '橫樑', 446, 12],
+      ['浪板', '*', 350, 28], ['配件', '延口瓦', null, 28], ['包角', '包角*', 370, 4], ['配件', '屋頂造型梅花頭', null, 2],
+      ['包角', '半圓中脊', 540, 2], ['配件', '1.5" 鍍鋅角鐵', null, 3], ['螺絲', '3.5"*', null, 3], ['螺絲', '1" 自攻*', null, 1], ['螺絲', '1" 尖釘*', null, 1]],
+    expectNote: '單上 250×2（斜樑）還不知道是哪兩支，先沒算進去；固定座照單抄',
+  },
+  {
     id: 'lshed', name: 'L型　3x8＋4x8　罩斜（估算）', tag: '估算',
     state: {
       houses: [{ x: 0, y: 0, w: 800, d: 300 }, { x: 800, y: 0, w: 400, d: 800 }],
@@ -441,7 +472,7 @@ export const PRESETS = [
 
 // 料單跟實單逐項比對
 export function compareExpect(order, expect) {
-  const m = (pat, s) => pat === '*' || (pat.endsWith('*') ? s.startsWith(pat.slice(0, -1)) : s === pat);
+  const m = (pat, s) => pat === '*' || (pat.endsWith('*') ? s.startsWith(pat.slice(0, -1)) : pat.startsWith('*') ? s.endsWith(pat.slice(1)) : s === pat);
   return expect.map(([cat, name, len, qty]) => {
     const hits = order.filter((it) => it.cat === cat && m(name, it.name) && (len == null || it.len === len));
     const got = hits.reduce((t, it) => t + it.qty, 0);
