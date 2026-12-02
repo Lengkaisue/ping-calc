@@ -696,8 +696,9 @@ function build3D(refit){
       [-1,1].forEach(sd=>{ const p0=off(off(m.p0,dirA,sd*2.5),n,lift), p1=off(off(m.p1,dirA,sd*2.5),n,lift);
         addMesh(extrudeAlong(cs,p0,p1,n,MAT.steel,-sd),m.key,lab); });
     } else if(m.kind==='post'){
-      const up=dirB; [-1,1].forEach(sd=>{ const p0=off(m.p0,dirA,sd*2.5), p1=off(m.p1,dirA,sd*2.5);
-        addMesh(extrudeAlong(cs,p0,[p1[0],p1[1],p1[2]-0.01],[...dirA.map(x=>x*sd)],MAT.post,1),m.key,lab); });
+      // 中柱雙C：腹板順著坡向（深10），兩支各寬5並排、口對口（之前腹板放錯方向，兩支疊在一起歪掉）
+      [-1,1].forEach(sd=>{ const p0=off(m.p0,dirA,sd*2.5), p1=off(m.p1,dirA,sd*2.5);
+        addMesh(extrudeAlong(cs,p0,[p1[0],p1[1],p1[2]-0.01],dirB,MAT.post,-sd),m.key,lab); });
     } else if(m.kind==='purlin'){
             let sgn=1;
       if(S.type==='gable'){ const G0=(R.members.find(x=>x.gable)||{}).gable; sgn=(G0&&m.b<G0.bmid)?-1:1; }
