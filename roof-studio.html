@@ -430,7 +430,7 @@ pc.addEventListener('pointerdown',e=>{
     const L=Math.hypot(g.p1[0]-g.p0[0],g.p1[1]-g.p0[1]), ux=(g.p1[0]-g.p0[0])/L, uy=(g.p1[1]-g.p0[1])/L;
     const t=(wx-g.p0[0])*ux+(wy-g.p0[1])*uy, d=Math.abs((wx-g.p0[0])*uy-(wy-g.p0[1])*ux);
     return t>-10 && t<L+10 && d<30; });
-  if(ok>=0){ selOpen=ok; selHouse=S.openings[ok].h; drag={open:ok,moved:false,pv:{...pv}}; pc.setPointerCapture(e.pointerId); renderPlan(); return; }
+  if(ok>=0){ selOpen=ok; selHouse=S.openings[ok].h; drag={open:ok,moved:false,pv:{...pv},sx:e.clientX,sy:e.clientY,go:false}; pc.setPointerCapture(e.pointerId); renderPlan(); return; }
   selOpen=-1;
   const i=S.houses.findIndex(h=>wx>=h.x&&wx<=h.x+h.w&&wy>=h.y&&wy<=h.y+h.d);
   selHouse=i; if(i>=0){ drag={i,dx:wx-S.houses[i].x,dy:wy-S.houses[i].y,moved:false,pv:{...pv}}; pc.setPointerCapture(e.pointerId); }
@@ -440,7 +440,8 @@ pc.addEventListener('pointermove',e=>{
   if(!drag) return;
   const r=pc.getBoundingClientRect(), dpr=window.devicePixelRatio||1, v=drag.pv;
   const wx=((e.clientX-r.left)*dpr-v.ox)/v.sc, wy=(v.oy-(e.clientY-r.top)*dpr)/v.sc;
-  if(drag.open!=null){ if(moveOpenTo(drag.open,wx,wy)){ drag.moved=true; pv=drag.pv; renderPlanNoFit(); } return; }
+  if(drag.open!=null){ if(!drag.go){ if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<10) return; drag.go=true; }
+    if(moveOpenTo(drag.open,wx,wy)){ drag.moved=true; pv=drag.pv; renderPlanNoFit(); } return; }
   const h=S.houses[drag.i]; let nx=Math.round((wx-drag.dx)/10)*10, ny=Math.round((wy-drag.dy)/10)*10;
   // 貼齊其他房子的邊（35cm 內）
   const snap=35; S.houses.forEach((o,j)=>{ if(j===drag.i) return;
@@ -582,8 +583,9 @@ function init3D(){
   const rayAt=(e)=>{ const r=renderer.domElement.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1),camera); };
   renderer.domElement.addEventListener('pointerdown',e=>{ down={x:e.clientX,y:e.clientY};
     rayAt(e); const hit=ray.intersectObjects(openPick,false)[0];
-    if(hit){ drag3=hit.object.userData.open; drag3moved=false; selOpen=drag3; controls.enabled=false; renderer.domElement.setPointerCapture(e.pointerId); buildOpenings(); openInfo(drag3); } });
+    if(hit){ drag3=hit.object.userData.open; drag3moved=false; drag3go=false; selOpen=drag3; controls.enabled=false; renderer.domElement.setPointerCapture(e.pointerId); buildOpenings(); openInfo(drag3); } });
   renderer.domElement.addEventListener('pointermove',e=>{ if(drag3==null) return;
+    if(!drag3go){ if(!down || Math.hypot(e.clientX-down.x,e.clientY-down.y)<10) return; drag3go=true; }
     rayAt(e); const T=OPEN[S.openings[drag3].type], hp=new THREE.Vector3();
     if(ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-(T.sill+T.h/2)),hp) && moveOpenTo(drag3,hp.x,-hp.z)){ drag3moved=true; buildOpenings(); openInfo(drag3); } });
   renderer.domElement.addEventListener('pointerup',e=>{ if(drag3!=null){ const k=drag3; drag3=null; controls.enabled=true; down=null; renderPlan(); openInfo(k,!drag3moved); return; }
@@ -641,7 +643,7 @@ function boxShape(w,h,ox=-w/2,oy=-h/2){ const s=new THREE.Shape(); s.moveTo(ox,o
 function addMesh(mesh,key,label){ if(!mesh) return; mesh.userData={key,label}; root.add(mesh);
   if(key){ if(!meshesByKey.has(key)) meshesByKey.set(key,[]); meshesByKey.get(key).push(mesh); pickables.push(mesh); } }
 
-let openRoot=null, openPick=[], drag3=null, drag3moved=false;
+let openRoot=null, openPick=[], drag3=null, drag3moved=false, drag3go=false;
 function buildOpenings(){
   if(!openRoot){ openRoot=new THREE.Group(); scene.add(openRoot); }
   openRoot.clear(); openPick=[];
@@ -661,7 +663,7 @@ function openInfo(k,edit){ const info=$('info'), o=S.openings[k], g=o&&openGeom(
     `<button class="x" id="infoX">✕</button><div style="color:var(--sub);font-size:12px;margin-top:4px">從屋外看的左右。拖曳一次跳一片庫板；要特別尺寸就在這裡打公分數</div>`;
   info.style.display='block';
   const inp=$('gapIn'); const apply=()=>{ const v=parseFloat(inp.value); if(isNaN(v)) return; setLeftGap(o,v); const g2=openGeom(o); inp.value=g2.lg; $('gapR').textContent=g2.rg; buildOpenings(); renderPlan(); };
-  inp.addEventListener('change',apply); inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ apply(); inp.blur(); } });
+  inp.addEventListener('change',apply); inp.addEventListener('input',()=>{ const v=parseFloat(inp.value); if(isNaN(v)) return; setLeftGap(o,v); $('gapR').textContent=openGeom(o).rg; buildOpenings(); renderPlan(); }); inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ apply(); inp.blur(); } });
   if(edit){ inp.focus(); inp.select(); }
   $('infoX').onclick=()=>{ selOpen=-1; info.style.display='none'; buildOpenings(); updTools(); renderPlan(); }; }
 function build3D(refit){
