@@ -150,7 +150,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--sub);font-weight:700;p
       <div class="sec">
         <h3>房子</h3>
         <div class="chips" id="addChips"></div>
-        <div class="hint">點規格＝加一間（接在最右邊）。到「平面」拖來拖去排位置，點選後可以轉向、刪除、加門窗（平面或立體都可以用手指拖門窗，照公分擺，靠近離角30或庫板縫會吸過去；只看外觀，不影響料單）。左邊圖上的「清空」＝全部清掉。</div>
+        <div class="hint">點規格＝加一間（接在最右邊）。到「平面」拖來拖去排位置，點選後可以轉向、刪除、加門窗（平面或立體都可以用手指拖門窗，一次跳一片庫板；點一下門窗可以打公分數；只看外觀，不影響料單）。左邊圖上的「清空」＝全部清掉。</div>
       </div>
       <div class="sec">
         <h3>屋頂</h3>
@@ -450,7 +450,7 @@ pc.addEventListener('pointermove',e=>{
   if(nx!==h.x||ny!==h.y){ h.x=nx; h.y=ny; drag.moved=true; R=computeRoof(S); pv=drag.pv; renderPlanNoFit(); }
 });
 function renderPlanNoFit(){ const keep=planFit; planFit=()=>{ const r=pc.getBoundingClientRect(), dpr=window.devicePixelRatio||1; pc.width=r.width*dpr; pc.height=r.height*dpr; }; try{ renderPlan(); } finally { planFit=keep; } }
-pc.addEventListener('pointerup',()=>{ if(drag){ const m=drag.moved, isO=drag.open!=null; drag=null; if(m) (isO?build3D(false):update(true)); } });
+pc.addEventListener('pointerup',()=>{ if(drag){ const m=drag.moved, isO=drag.open!=null, k=drag.open; drag=null; if(m) (isO?build3D(false):update(true)); if(isO) openInfo(k,!m); } });
 $('pRot').onclick=()=>{ const h=S.houses[selHouse]; if(!h) return; const cx=h.x+h.w/2, cy=h.y+h.d/2; [h.w,h.d]=[h.d,h.w]; h.x=Math.round((cx-h.w/2)/10)*10; h.y=Math.round((cy-h.d/2)/10)*10; update(true); };
 $('pDel').onclick=()=>{ if(selHouse<0) return; S.houses.splice(selHouse,1);
   S.openings=(S.openings||[]).filter(o=>o.h!==selHouse).map(o=>({...o,h:o.h>selHouse?o.h-1:o.h})); selHouse=-1; selOpen=-1; update(true); };
@@ -468,7 +468,12 @@ function openGeom(o){ const h=S.houses[o.h]; if(!h) return null; const W=wallInf
   const base = o.wall==='F' ? {p0:[h.x+a0,h.y],p1:[h.x+a1,h.y],n:[0,-1]}
     : o.wall==='B' ? {p0:[h.x+a0,h.y+h.d],p1:[h.x+a1,h.y+h.d],n:[0,1]}
     : o.wall==='L' ? {p0:[h.x,h.y+a0],p1:[h.x,h.y+a1],n:[-1,0]} : {p0:[h.x+h.w,h.y+a0],p1:[h.x+h.w,h.y+a1],n:[1,0]};
-  return Object.assign(base,{gap,label:`${T.name} 離角${gap}`}); }
+  const lg=leftGap(o,h), rg=Math.round(W.L-T.w-lg);
+  return Object.assign(base,{gap,lg:Math.round(lg),rg,label:`${T.name} 左${Math.round(lg)}｜右${rg}`}); }
+// 從屋外看：前、右牆的左邊＝牆起點；後、左牆的左邊＝牆終點
+function leftGap(o,h){ const W=wallInfo(h,o.wall), T=OPEN[o.type], off=openOff(o,h); return (o.wall==='F'||o.wall==='R')?off:W.L-T.w-off; }
+function setLeftGap(o,v){ const h=S.houses[o.h], W=wallInfo(h,o.wall), T=OPEN[o.type]; v=Math.max(0,Math.min(W.L-T.w,v));
+  o.off=+((o.wall==='F'||o.wall==='R')?v:W.L-T.w-v).toFixed(1); delete o.slot; }
 // 拖到 (wx,wy)：跑到最近那面牆（哪一間都行），照 cm 擺；靠近「離角30」或庫板縫 6cm 內會吸過去
 function moveOpenTo(k,wx,wy){
   const o=S.openings[k], T=OPEN[o.type]; let best=null;
@@ -479,10 +484,11 @@ function moveOpenTo(k,wx,wy){
     if(!best||d<best.d) best={d,hi,wl,along:pa-a0};
   }));
   const W=wallInfo(S.houses[best.hi],best.wl);
-  let off=best.along-T.w/2;
-  const cands=[30, W.L-30-T.w]; for(let i=0;i<=W.n-T.slots;i++) cands.push(W.start+i*PANEL+(T.slots*PANEL-T.w)/2);
-  const near=cands.reduce((b,c)=>Math.abs(c-off)<Math.abs(b-off)?c:b, cands[0]);
-  off = Math.abs(near-off)<6 ? near : Math.round(off);
+  // 師傅 12/02：「正常移動要區分庫板的數量 目前看起來是無段變速的 需要的時候移到附近點擊輸入」
+  // → 拖曳一次跳一片庫板：從比較近的屋角算 30、30+95.5、30+191…；要特別的公分數，點一下門窗輸入
+  let want=best.along-T.w/2, off;
+  if(want+T.w/2 <= W.L/2) off = 30 + Math.max(0,Math.round((want-30)/PANEL))*PANEL;
+  else { const fromR=W.L-T.w-want; off = W.L-T.w-(30 + Math.max(0,Math.round((fromR-30)/PANEL))*PANEL); }
   off = Math.max(0, Math.min(W.L-T.w, off));
   if(off===o.off && best.wl===o.wall && best.hi===o.h) return false;
   o.off=+off.toFixed(1); o.wall=best.wl; o.h=best.hi; delete o.slot; selHouse=best.hi; return true;
@@ -576,11 +582,11 @@ function init3D(){
   const rayAt=(e)=>{ const r=renderer.domElement.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1),camera); };
   renderer.domElement.addEventListener('pointerdown',e=>{ down={x:e.clientX,y:e.clientY};
     rayAt(e); const hit=ray.intersectObjects(openPick,false)[0];
-    if(hit){ drag3=hit.object.userData.open; selOpen=drag3; controls.enabled=false; renderer.domElement.setPointerCapture(e.pointerId); buildOpenings(); openInfo(drag3); } });
+    if(hit){ drag3=hit.object.userData.open; drag3moved=false; selOpen=drag3; controls.enabled=false; renderer.domElement.setPointerCapture(e.pointerId); buildOpenings(); openInfo(drag3); } });
   renderer.domElement.addEventListener('pointermove',e=>{ if(drag3==null) return;
     rayAt(e); const T=OPEN[S.openings[drag3].type], hp=new THREE.Vector3();
-    if(ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-(T.sill+T.h/2)),hp) && moveOpenTo(drag3,hp.x,-hp.z)){ buildOpenings(); openInfo(drag3); } });
-  renderer.domElement.addEventListener('pointerup',e=>{ if(drag3!=null){ drag3=null; controls.enabled=true; down=null; renderPlan(); return; }
+    if(ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-(T.sill+T.h/2)),hp) && moveOpenTo(drag3,hp.x,-hp.z)){ drag3moved=true; buildOpenings(); openInfo(drag3); } });
+  renderer.domElement.addEventListener('pointerup',e=>{ if(drag3!=null){ const k=drag3; drag3=null; controls.enabled=true; down=null; renderPlan(); openInfo(k,!drag3moved); return; }
     if(!down) return; const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y); down=null; if(moved<6) pick(e); });
   new ResizeObserver(resize3D).observe(host);
   (function loop(){ requestAnimationFrame(loop); controls.update(); renderer.render(scene,camera); })();
@@ -635,7 +641,7 @@ function boxShape(w,h,ox=-w/2,oy=-h/2){ const s=new THREE.Shape(); s.moveTo(ox,o
 function addMesh(mesh,key,label){ if(!mesh) return; mesh.userData={key,label}; root.add(mesh);
   if(key){ if(!meshesByKey.has(key)) meshesByKey.set(key,[]); meshesByKey.get(key).push(mesh); pickables.push(mesh); } }
 
-let openRoot=null, openPick=[], drag3=null;
+let openRoot=null, openPick=[], drag3=null, drag3moved=false;
 function buildOpenings(){
   if(!openRoot){ openRoot=new THREE.Group(); scene.add(openRoot); }
   openRoot.clear(); openPick=[];
@@ -650,9 +656,14 @@ function buildOpenings(){
     grp.rotation.y=(o.wall==='F')?0:(o.wall==='B')?Math.PI:(o.wall==='L')?-Math.PI/2:Math.PI/2;
     openRoot.add(grp); });
 }
-function openInfo(k){ const info=$('info'); const g=openGeom(S.openings[k]); if(!g){ info.style.display='none'; return; }
-  info.innerHTML=`<b>${g.label}</b>　拖曳移動，靠近離角30或庫板縫會吸過去<button class="x" id="infoX">✕</button>`; info.style.display='block';
-  $('infoX').onclick=()=>{ selOpen=-1; info.style.display='none'; buildOpenings(); updTools(); }; }
+function openInfo(k,edit){ const info=$('info'), o=S.openings[k], g=o&&openGeom(o); if(!g){ info.style.display='none'; return; }
+  info.innerHTML=`<b>${OPEN[o.type].name}</b>　左邊離角 <input id="gapIn" type="number" inputmode="decimal" value="${g.lg}" style="width:72px;padding:6px;border:1px solid var(--line);border-radius:8px;font-size:16px;font-weight:700;text-align:center"> cm　右邊剩 <b id="gapR">${g.rg}</b>`+
+    `<button class="x" id="infoX">✕</button><div style="color:var(--sub);font-size:12px;margin-top:4px">從屋外看的左右。拖曳一次跳一片庫板；要特別尺寸就在這裡打公分數</div>`;
+  info.style.display='block';
+  const inp=$('gapIn'); const apply=()=>{ const v=parseFloat(inp.value); if(isNaN(v)) return; setLeftGap(o,v); const g2=openGeom(o); inp.value=g2.lg; $('gapR').textContent=g2.rg; buildOpenings(); renderPlan(); };
+  inp.addEventListener('change',apply); inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ apply(); inp.blur(); } });
+  if(edit){ inp.focus(); inp.select(); }
+  $('infoX').onclick=()=>{ selOpen=-1; info.style.display='none'; buildOpenings(); updTools(); renderPlan(); }; }
 function build3D(refit){
   if(!renderer) init3D();
   root.clear(); meshesByKey=new Map(); pickables=[];
