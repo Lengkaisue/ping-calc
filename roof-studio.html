@@ -46,7 +46,7 @@ header a{color:#fff;opacity:.6;text-decoration:none;font-size:13px}
   box-shadow:0 4px 14px rgba(0,0,0,.15)}
 .planbar button{border:0;background:var(--chip);border-radius:8px;padding:9px 12px;font-weight:600;cursor:pointer}
 .planbar .del{color:var(--bad)}
-.planhint{position:absolute;left:0;right:0;bottom:64px;text-align:center;font-size:12px;color:var(--sub);pointer-events:none}
+.planhint{position:absolute;left:0;right:0;top:86px;text-align:center;font-size:12px;color:var(--sub);pointer-events:none}
 
 /* 右側面板 */
 .panel{background:var(--bg);overflow:auto;min-height:0;border-left:1px solid var(--line)}
@@ -165,11 +165,11 @@ details summary{cursor:pointer;font-size:13px;color:var(--sub);font-weight:700;p
       <div class="sec">
         <h3>出簷（cm）</h3>
         <div class="cross">
-          <div></div><div><div class="lbl">前</div><input id="ovF" inputmode="numeric"></div><div></div>
+          <div></div><div><div class="lbl">後</div><input id="ovB" inputmode="numeric"></div><div></div>
           <div><div class="lbl">左</div><input id="ovL" inputmode="numeric"></div>
           <div class="house">房子</div>
           <div><div class="lbl">右</div><input id="ovR" inputmode="numeric"></div>
-          <div></div><div><div class="lbl">後</div><input id="ovB" inputmode="numeric"></div><div></div>
+          <div></div><div><div class="lbl">前</div><input id="ovF" inputmode="numeric"></div><div></div>
         </div>
       </div>
       <div class="sec">
@@ -180,7 +180,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--sub);font-weight:700;p
           <select id="inPmat"><option>白鐵烤漆</option><option>一般</option></select></div>
         <div class="row"><label>顏色</label><div class="sw" id="colorSw"></div></div>
         <div class="row"><label>包角</label><select id="inTmat"><option>白鐵烤漆</option><option>一般</option></select></div>
-        <div class="row"><label>低點水槽</label><label class="toggle" style="width:auto"><input type="checkbox" id="inGutter"> 白鐵藝術水槽（單斜）</label></div>
+        <div class="row"><label>低點水槽</label><select id="inGutter"><option value="">不要</option><option value="一般">白鐵一般水槽</option><option value="藝術">白鐵藝術水槽</option></select></div>
         <details>
           <summary>細部規則（每案可能不同）</summary>
           <div class="row"><label>橫樑間距</label><input id="inPmax" inputmode="decimal"><span class="hint">上限</span></div>
@@ -251,7 +251,7 @@ function syncForm(){
   $('rowAxis').style.display = S.type==='gable'?'':'none';
   $('inSr').value=S.sr; ['F','B','L','R'].forEach(k=>$('ov'+k).value=S.ov[k]);
   $('inC').value=S.cType; $('inCt').value=S.cThick; $('inPanel').value=S.panel.kind; $('inPmat').value=S.panel.mat; $('inTmat').value=S.trimMat;
-  $('inGutter').checked=!!S.rules.gutter; $('inPmax').value=S.pmax; $('inSide').value=S.rules.sideTrimAdd; $('inCmax').value=S.rules.cMaxPiece; $('inSpare').value=S.rules.gutterSpare;
+  $('inGutter').value=S.rules.gutter===true?'藝術':(S.rules.gutter||''); $('inPmax').value=S.pmax; $('inSide').value=S.rules.sideTrimAdd; $('inCmax').value=S.rules.cMaxPiece; $('inSpare').value=S.rules.gutterSpare;
   document.querySelectorAll('#colorSw button').forEach(b=>b.classList.toggle('on', b.dataset.c===S.panel.color));
   srHint();
 }
@@ -271,7 +271,7 @@ $('inC').onchange=()=>{S.cType=$('inC').value; update();};
 $('inPanel').onchange=()=>{S.panel.kind=$('inPanel').value; update();};
 $('inPmat').onchange=()=>{S.panel.mat=$('inPmat').value; update();};
 $('inTmat').onchange=()=>{S.trimMat=$('inTmat').value; update();};
-$('inGutter').onchange=()=>{S.rules.gutter=$('inGutter').checked; update();};
+$('inGutter').onchange=()=>{S.rules.gutter=$('inGutter').value||false; update();};
 Object.keys(COLORS).forEach(c=>{ const b=document.createElement('button'); b.dataset.c=c; b.title=c; b.style.background=COLORS[c];
   b.onclick=()=>{ S.panel.color=c; syncForm(); update(); }; $('colorSw').appendChild(b); });
 SIZES.forEach(([w,d])=>{ const b=document.createElement('button'); b.className='chip'; b.innerHTML=`${w}×${d}<small>米</small>`;
@@ -358,12 +358,13 @@ function planFit(){
   const y0=Math.min(...hs.map(h=>h.y))-S.ov.F-60, y1=Math.max(...hs.map(h=>h.y+h.d))+S.ov.B-(-60);
   const top=70*dpr, bot=80*dpr;
   const sc=Math.min(pc.width/(x1-x0), (pc.height-top-bot)/(y1-y0));
-  pv={sc, ox:(pc.width-(x1-x0)*sc)/2 - x0*sc, oy: top+((pc.height-top-bot)-(y1-y0)*sc)/2 - y0*sc};
+  // 前在圖面下方（一般製圖慣例，師傅 12/02）：y 越大（越後面）畫越上面
+  pv={sc, ox:(pc.width-(x1-x0)*sc)/2 - x0*sc, oy: top+((pc.height-top-bot)-(y1-y0)*sc)/2 + y1*sc};
 }
 function renderPlan(){
   if(view!=='plan') return;
   planFit();
-  const c=pc.getContext('2d'), dpr=window.devicePixelRatio||1, X=x=>pv.ox+x*pv.sc, Y=y=>pv.oy+y*pv.sc;
+  const c=pc.getContext('2d'), dpr=window.devicePixelRatio||1, X=x=>pv.ox+x*pv.sc, Y=y=>pv.oy-y*pv.sc;
   c.clearRect(0,0,pc.width,pc.height);
   // 格線
   c.strokeStyle='rgba(0,0,0,.05)'; c.lineWidth=1;
@@ -374,13 +375,13 @@ function renderPlan(){
     R.members.filter(m=>m.kind==='sheet').forEach(m=>{
       const f=R.frame, a=f.toP(m.a0,m.b0), b=f.toP(m.a1,m.b1);
       const x=Math.min(a[0],b[0]), y=Math.min(a[1],b[1]), w=Math.abs(a[0]-b[0]), h=Math.abs(a[1]-b[1]);
-      c.fillRect(X(x),Y(y),w*pv.sc,h*pv.sc);
+      c.fillRect(X(x),Y(y+h),w*pv.sc,h*pv.sc);
     });
     c.setLineDash([]);
   }
   S.houses.forEach((h,i)=>{
     c.fillStyle= i===selHouse?'#fff3d6':'#fff'; c.strokeStyle=i===selHouse?'#e8a000':'#1d2329'; c.lineWidth=(i===selHouse?3:2)*dpr;
-    c.fillRect(X(h.x),Y(h.y),h.w*pv.sc,h.d*pv.sc); c.strokeRect(X(h.x),Y(h.y),h.w*pv.sc,h.d*pv.sc);
+    c.fillRect(X(h.x),Y(h.y+h.d),h.w*pv.sc,h.d*pv.sc); c.strokeRect(X(h.x),Y(h.y+h.d),h.w*pv.sc,h.d*pv.sc);
     c.fillStyle='#1d2329'; c.font=`700 ${14*dpr}px sans-serif`; c.textAlign='center'; c.textBaseline='middle';
     c.fillText(`${Math.min(h.w,h.d)/100}×${Math.max(h.w,h.d)/100}`, X(h.x+h.w/2), Y(h.y+h.d/2));
   });
@@ -393,16 +394,16 @@ function renderPlan(){
   }
   // 方向字
   c.fillStyle='#66707a'; c.font=`${12*dpr}px sans-serif`; c.textAlign='center';
-  c.fillText('前', pc.width/2, 66*dpr); c.fillText('後', pc.width/2, pc.height-62*dpr);
+  c.fillText('後', pc.width/2, 66*dpr); c.fillText('前', pc.width/2, pc.height-62*dpr);
   // 高點箭頭
-  if(R.ok && S.type==='single'){ const t={front:'▲ 高點在前',back:'▼ 高點在後',left:'◀ 高點在左',right:'高點在右 ▶'}[S.high];
+  if(R.ok && S.type==='single'){ const t={front:'▼ 高點在前',back:'▲ 高點在後',left:'◀ 高點在左',right:'高點在右 ▶'}[S.high];
     c.fillStyle='#e8711c'; c.font=`700 ${13*dpr}px sans-serif`; c.fillText(t, 110*dpr, 66*dpr); }
   $('planbar').style.display=(view==='plan'&&selHouse>=0)?'flex':'none';
 }
 let drag=null;
 pc.addEventListener('pointerdown',e=>{
   const r=pc.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
-  const wx=((e.clientX-r.left)*dpr-pv.ox)/pv.sc, wy=((e.clientY-r.top)*dpr-pv.oy)/pv.sc;
+  const wx=((e.clientX-r.left)*dpr-pv.ox)/pv.sc, wy=(pv.oy-(e.clientY-r.top)*dpr)/pv.sc;
   const i=S.houses.findIndex(h=>wx>=h.x&&wx<=h.x+h.w&&wy>=h.y&&wy<=h.y+h.d);
   selHouse=i; if(i>=0){ drag={i,dx:wx-S.houses[i].x,dy:wy-S.houses[i].y,moved:false,pv:{...pv}}; pc.setPointerCapture(e.pointerId); }
   renderPlan();
@@ -410,7 +411,7 @@ pc.addEventListener('pointerdown',e=>{
 pc.addEventListener('pointermove',e=>{
   if(!drag) return;
   const r=pc.getBoundingClientRect(), dpr=window.devicePixelRatio||1, v=drag.pv;
-  const wx=((e.clientX-r.left)*dpr-v.ox)/v.sc, wy=((e.clientY-r.top)*dpr-v.oy)/v.sc;
+  const wx=((e.clientX-r.left)*dpr-v.ox)/v.sc, wy=(v.oy-(e.clientY-r.top)*dpr)/v.sc;
   const h=S.houses[drag.i]; let nx=Math.round((wx-drag.dx)/10)*10, ny=Math.round((wy-drag.dy)/10)*10;
   // 貼齊其他房子的邊（35cm 內）
   const snap=35; S.houses.forEach((o,j)=>{ if(j===drag.i) return;

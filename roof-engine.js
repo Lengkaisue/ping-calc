@@ -26,7 +26,7 @@ export const DEFAULTS = {
   rules: {
     sideTrimAdd: 10,       // 單斜左右包角＝板長＋這個數（4x6實單 +10、新化實單 +20）
     cMaxPiece: 700,        // 橫樑超過這個長度就在斜樑線上斷開（4x6 660 一支、新化 1240 斷兩支）
-    gutter: false,         // 低點掛水槽
+    gutter: false,         // 低點水槽：false 不要／'一般' 白鐵一般水槽／'藝術' 白鐵藝術水槽
     gutterSpare: 0,        // 水槽架備用
   },
 };
@@ -269,7 +269,8 @@ export function computeRoof(input) {
         mem({ kind: 'trim', key: kk, label: `橫向包角 ${each}×${k}`, seg, plane: { sl, bLow, W, lift: 22.5 } });
       } else if (s.rules.gutter) {
         const { k, each } = piecesOf(len + 20, 630);
-        const kk = add('水槽', '白鐵藝術水槽', each, k, '');
+        const gt = s.rules.gutter === true ? '藝術' : s.rules.gutter;
+        const kk = add('水槽', `白鐵${gt}水槽`, each, k, gt === '藝術' ? '' : '一支料長 630 是照藝術水槽抓的，一般水槽料長：不確定');
         add('水槽', '水槽封頭', null, 2, '');
         mem({ kind: 'gutter', key: kk, label: `水槽 ${each}×${k}`, seg, plane: { sl, bLow, W, lift: 0 } });
       }
@@ -399,7 +400,7 @@ export const PRESETS = [
       houses: [{ x: 0, y: 0, w: 600, d: 300 }, { x: 600, y: 0, w: 600, d: 300 }],
       type: 'single', high: 'front', sr: 1, ov: { F: 30, B: 30, L: 20, R: 20 },
       cType: '100', cThick: 2.3, panel: { kind: '三合一', mat: '白鐵烤漆', color: '鐵灰', w: 75 },
-      rules: { sideTrimAdd: 20, cMaxPiece: 700, gutter: true, gutterSpare: 3 },
+      rules: { sideTrimAdd: 20, cMaxPiece: 700, gutter: '藝術', gutterSpare: 3 },
     },
     expect: [['C型鋼', '斜樑', 345, 6], ['C型鋼', '中柱', 30, 6], ['C型鋼', '橫樑', 620, 12], ['浪板', '*', 360, 17],
       ['包角', '左右包角*', 380, 2], ['包角', '橫向包角*', 420, 3], ['水槽', '白鐵藝術水槽', 630, 2], ['配件', '1.5" 角鐵', 345, 4]],
