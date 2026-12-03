@@ -38,6 +38,8 @@ export const DEFAULTS = {
     purlinCut: 0,          // 每段橫樑再扣（玉井 596/446＝600/450 各扣4）
     screws: null,          // {panel, c, nail} 包數直接照單；null＝照規則算
     extras: [],            // 這案固定要叫的其他料 [分類, 品名, 長, 數量, 說明]
+    fascia: [],            // 屋頂要封邊的邊：'L'左 'R'右 'F'前 'B'後（永安：前後右）
+    midPost: false,        // 斜樑太長、中間加一支單C支撐（後壁楊嘉雯做法：立在中柱跟牆之間正中間，頂面斜切）
   },
 };
 
@@ -294,7 +296,8 @@ export function computeRoof(input) {
 
     // 角鐵：左右兩側＋每段橫樑中間（新化實單 4 支＝兩側＋兩段中間）
     const maxPieces = Math.max(...rows.map((b) => out.members.filter((m) => m.kind === 'purlin' && Math.abs(m.b - b) < 0.1).length));
-    add('配件', '1.5" 角鐵', Math.round(longest.rail), 2 + maxPieces, '左右兩側（鎖包角）＋每段橫樑中間');
+    if (f.ovA0 > 0 || f.ovA1 > 0) add('配件', '1.5" 角鐵', Math.round(longest.rail), 2 + maxPieces, '左右兩側（鎖包角）＋每段橫樑中間');
+    else out.notes.push('左右沒伸出去，不用角鐵（師傅 12/03）。');
     out.drawings.rafters = rafterInfo.map((r) => r.rail);
   }
 
@@ -325,6 +328,17 @@ export function computeRoof(input) {
         mem({ kind: 'rafter', key: k, label: `${F.name}斜樑 ${rail}`, a: ac, dbl: true, p0: P3(ac, bs, zAt(bs)), p1: P3(ac, be, zAt(be)) });
         if (F === faces[0] && s.rules.supportQty == null) add('C型鋼', '斜樑支撐', s.rules.supportLen, 2, '每組斜樑一組（實單 100×4；長度會不會隨跨距變：不確定）');
       });
+      // 斜樑中間支撐：每條斜樑線、在中脊和這一面牆中間立一支單C（後壁楊嘉雯 824 斜樑底下那兩支的做法）
+      if (s.rules.midPost) {
+        const edge = F.dirb < 0 ? B0h : B1h, bm = (bmid + edge) / 2, hh = ridgeH - sl * Math.abs(bm - bmid);
+        const len = Math.round(hh);
+        lines.forEach((L, li) => {
+          const off = li === 0 ? 5 : li === lines.length - 1 ? -5 : 0, ac = L + off;
+          const pk = add('C型鋼', '斜樑中間支撐（單C）', len, 1, '立在中柱跟牆中間，頂面照坡度斜切（後壁楊嘉雯做法）');
+          mem({ kind: 'post1', key: pk, label: `${F.name}斜樑中間支撐 ${len}（單C）`, a: ac, b: bm, p0: P3(ac, bm, W), p1: P3(ac, bm, W + hh) });
+        });
+        out.drawings.posts.push({ len, hi: r1(hh + sl * 5), lo: r1(hh - sl * 5), deg: r1(Math.atan(sl) * 180 / Math.PI), depth: 10 });
+      }
       // 橫樑：配置長＝斜樑長−15（首支從中脊端內縮15）
       const run = rail - 15;
       const n = Math.max(2, Math.ceil(run / s.pmax) + 1), sp = run / (n - 1);
@@ -362,10 +376,27 @@ export function computeRoof(input) {
     if (ridgeLen > 600) add('包角', rn, Math.round(ridgeLen / 2), 2, `總長${ridgeLen}對切`);
     else add('包角', rn, ridgeLen, 1, `要切兩段＝${Math.round(ridgeLen / 2)}×2`);
     mem({ kind: 'ridge', key: `包角|${rn}|`, label: rn, pcs: ridgeLen > 600 ? { k: 2, each: Math.round(ridgeLen / 2) } : null, ridge: { a0: A0, a1: A1, b: bmid, z: W + ridgeH + 10 + 2.5 + 20 } });
-    if (s.rules.supportQty != null) add('C型鋼', '斜樑支撐', s.rules.supportLen, s.rules.supportQty, '照這案實單');
+    if (s.rules.supportQty) add('C型鋼', '斜樑支撐', s.rules.supportLen, s.rules.supportQty, '照這案實單');
     if (isLiuli) { add('配件', '延口瓦', null, sheets, ''); add('配件', '屋頂造型梅花頭', null, 2, ''); }
-    add('配件', '1.5" 鍍鋅角鐵', null, s.rules.angles, '鎖外面包角（支數是否隨規模變：不確定）');
+    // 師傅 12/03（永安）：「左右沒延伸 所以不需要角鐵」→ 角鐵是左右伸出去才要給包角鎖
+    if (f.ovA0 > 0 || f.ovA1 > 0) add('配件', '1.5" 鍍鋅角鐵', null, s.rules.angles, '鎖外面包角（支數是否隨規模變：不確定）');
+    else out.notes.push('左右沒伸出去，不用角鐵（師傅 12/03）。');
+    fasciaGable(faces, pp);
     (s.rules.extras || []).forEach(([c, n, l, q, note]) => add(c, n, l, q, note || '照這案實單'));
+  }
+
+  // 屋頂封邊：照平面的前後左右（雙斜：左右＝兩頭山牆那兩邊，各有前後兩段斜面；前後＝簷口那一邊）
+  // 封邊料長＝那一邊的長度、超過600分支（長度怎麼加、用什麼料：不確定，等師傅給單）
+  function fasciaGable(faces, pp) {
+    const sides = s.rules.fascia || []; if (!sides.length) return;
+    const nm = { L: '左', R: '右', F: '前', B: '後' };
+    const along = s.axis === 'y' ? { L: 'gable', R: 'gable', F: 'eave0', B: 'eave1' } : { F: 'gable', B: 'gable', L: 'eave0', R: 'eave1' };
+    sides.forEach((sd) => {
+      const kind = along[sd];
+      const segs = kind === 'gable' ? faces.map((F) => F.flat) : [pp];
+      segs.forEach((len) => { const { k, each } = piecesOf(len, 600);
+        add('封邊', `屋頂${nm[sd]}封邊`, each, k, `${kind === 'gable' ? '斜面' : '簷口'}長${len}${k > 1 ? `分${k}支` : ''}（料長怎麼抓：不確定）`); });
+    });
   }
 
   function trimsFromOutline(cb) {
@@ -389,7 +420,7 @@ export function computeRoof(input) {
       add('螺絲', '1" 自攻螺絲（C型鋼接合）', null, sc ? sc.c : s.houses.length, '包');
       add('螺絲', '1" 尖釘（封邊/收頭）', null, sc ? sc.nail : s.houses.length, '包');
     }
-    const catOrder = ['C型鋼', '浪板', '包角', '水槽', '配件', '螺絲', '自備'];
+    const catOrder = ['C型鋼', '浪板', '包角', '封邊', '水槽', '配件', '螺絲', '自備'];
     out.order = [...items.values()].sort((x, y) => (catOrder.indexOf(x.cat) - catOrder.indexOf(y.cat)) || (x.order - y.order));
     out.cName = cName; out.state = s; out.rect = rect; out.frame = f;
     out.text = toLine(out, s);
@@ -461,6 +492,16 @@ export const PRESETS = [
       ['浪板', '*', 350, 28], ['配件', '延口瓦', null, 28], ['包角', '包角*', 370, 4], ['配件', '屋頂造型梅花頭', null, 2],
       ['包角', '半圓中脊', 540, 2], ['配件', '1.5" 鍍鋅角鐵', null, 3], ['螺絲', '3.5"*', null, 3], ['螺絲', '1" 自攻*', null, 1], ['螺絲', '1" 尖釘*', null, 1]],
     expectNote: '單上 250×2（斜樑）還不知道是哪兩支，先沒算進去；固定座照單抄',
+  },
+  {
+    id: 'yongan', name: '永安　4x6 兩間頭尾接 4×12　雙斜', tag: '估算',
+    state: {
+      // 前在下：前面那間有大門＋窗；後面那間有浴室、右側門。中脊橫跨 4 米、往前後兩頭斜。
+      houses: [{ x: 0, y: 0, w: 400, d: 600 }, { x: 0, y: 600, w: 400, d: 600 }],
+      type: 'gable', axis: 'y', sr: 2, ov: { F: 120, B: 50, L: 0, R: 0 },
+      cType: '100', cThick: 2.3, panel: { kind: '三合一', mat: '白鐵烤漆', color: '鐵灰', w: 75 },
+      rules: { fascia: ['F', 'B', 'R'], midPost: true, supportQty: 0 },
+    },
   },
   {
     id: 'lshed', name: 'L型　3x8＋4x8　罩斜（估算）', tag: '估算',
