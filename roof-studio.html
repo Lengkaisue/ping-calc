@@ -660,12 +660,17 @@ function buildOpenings(){
     openRoot.add(grp); });
 }
 function openInfo(k,edit){ const info=$('info'), o=S.openings[k], g=o&&openGeom(o); if(!g){ info.style.display='none'; return; }
-  info.innerHTML=`<b>${OPEN[o.type].name}</b>　左邊離角 <input id="gapIn" type="number" inputmode="decimal" value="${g.lg}" style="width:72px;padding:6px;border:1px solid var(--line);border-radius:8px;font-size:16px;font-weight:700;text-align:center"> cm　右邊剩 <b id="gapR">${g.rg}</b>`+
-    `<button class="x" id="infoX">✕</button><div style="color:var(--sub);font-size:12px;margin-top:4px">從屋外看的左右。拖曳會卡在整片庫板上；要特別尺寸（例如門邊30）就在這裡打公分數</div>`;
+  const box='width:72px;padding:6px;border:1px solid var(--line);border-radius:8px;font-size:16px;font-weight:700;text-align:center';
+  info.innerHTML=`<b>${OPEN[o.type].name}</b>　左邊離角 <input id="gapIn" type="number" inputmode="decimal" value="${g.lg}" style="${box}"> cm　右邊離角 <input id="gapInR" type="number" inputmode="decimal" value="${g.rg}" style="${box}"> cm`+
+    `<button class="x" id="infoX">✕</button><div style="color:var(--sub);font-size:12px;margin-top:4px">從屋外看的左右，打哪邊都可以，另一邊自己算。拖曳會卡在整片庫板上；要特別尺寸（例如門邊30）就在這裡打公分數</div>`;
   info.style.display='block';
-  const inp=$('gapIn'); const apply=()=>{ const v=parseFloat(inp.value); if(isNaN(v)) return; setLeftGap(o,v); const g2=openGeom(o); inp.value=g2.lg; $('gapR').textContent=g2.rg; buildOpenings(); renderPlan(); };
-  inp.addEventListener('change',apply); inp.addEventListener('input',()=>{ const v=parseFloat(inp.value); if(isNaN(v)) return; setLeftGap(o,v); $('gapR').textContent=openGeom(o).rg; buildOpenings(); renderPlan(); }); inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ apply(); inp.blur(); } });
-  if(edit){ inp.focus(); inp.select(); }
+  const inL=$('gapIn'), inR=$('gapInR'), tot=g.lg+g.rg;   // 左＋右＝牆長－門窗寬，固定
+  const set=(side,fin)=>{ const inp=side==='L'?inL:inR, v=parseFloat(inp.value); if(isNaN(v)) return;
+    setLeftGap(o, side==='L'?v:tot-v); const g2=openGeom(o);
+    if(side==='L'||fin) inR.value=g2.rg; if(side==='R'||fin) inL.value=g2.lg; buildOpenings(); renderPlan(); };
+  [['L',inL],['R',inR]].forEach(([sd,inp])=>{ inp.addEventListener('input',()=>set(sd,false)); inp.addEventListener('change',()=>set(sd,true));
+    inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ set(sd,true); inp.blur(); } }); });
+  if(edit){ inL.focus(); inL.select(); }
   $('infoX').onclick=()=>{ selOpen=-1; info.style.display='none'; buildOpenings(); updTools(); renderPlan(); }; }
 function build3D(refit){
   if(!renderer) init3D();
