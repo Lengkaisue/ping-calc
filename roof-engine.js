@@ -38,7 +38,7 @@ export const DEFAULTS = {
     purlinCut: 0,          // 每段橫樑再扣（玉井 596/446＝600/450 各扣4）
     screws: null,          // {panel, c, nail} 包數直接照單；null＝照規則算
     extras: [],            // 這案固定要叫的其他料 [分類, 品名, 長, 數量, 說明]
-    fascia: [],            // 屋頂要封邊的邊：'L'左 'R'右 'F'前 'B'後（永安：前後右）
+    fascia: ['F', 'B', 'L', 'R'], // 屋頂要封邊的邊（裝潢板）：'L'左 'R'右 'F'前 'B'後（永安：前後右）；預設四邊都封，畫面上可關
     midPost: 'auto',       // 斜樑中間加單C支撐（後壁楊嘉雯做法）。'auto'＝斜樑≥midPostMin 才加（師傅 12/03：5米以上就要有）；true 一律加；false 不加
     midPostMin: 500,
   },
@@ -58,14 +58,14 @@ function frame(s) {
   const o = s.ov;
   if (s.type === 'gable') {
     return s.axis === 'y'
-      ? { toL: (x, y) => [x, y], toP: (a, b) => [a, b], ovA0: o.L, ovA1: o.R, ovB0: o.F, ovB1: o.B, names: ['前', '後'] }
-      : { toL: (x, y) => [y, x], toP: (a, b) => [b, a], ovA0: o.F, ovA1: o.B, ovB0: o.L, ovB1: o.R, names: ['左', '右'] };
+      ? { toL: (x, y) => [x, y], toP: (a, b) => [a, b], ovA0: o.L, ovA1: o.R, ovB0: o.F, ovB1: o.B, names: ['前', '後'], keys: { a0: 'L', a1: 'R', b0: 'F', b1: 'B' } }
+      : { toL: (x, y) => [y, x], toP: (a, b) => [b, a], ovA0: o.F, ovA1: o.B, ovB0: o.L, ovB1: o.R, names: ['左', '右'], keys: { a0: 'F', a1: 'B', b0: 'L', b1: 'R' } };
   }
   switch (s.high) {
-    case 'back':  return { toL: (x, y) => [x, -y], toP: (a, b) => [a, -b], ovA0: o.L, ovA1: o.R, ovB0: o.B, ovB1: o.F };
-    case 'left':  return { toL: (x, y) => [y, x],  toP: (a, b) => [b, a],  ovA0: o.F, ovA1: o.B, ovB0: o.L, ovB1: o.R };
-    case 'right': return { toL: (x, y) => [y, -x], toP: (a, b) => [-b, a], ovA0: o.F, ovA1: o.B, ovB0: o.R, ovB1: o.L };
-    default:      return { toL: (x, y) => [x, y],  toP: (a, b) => [a, b],  ovA0: o.L, ovA1: o.R, ovB0: o.F, ovB1: o.B };
+    case 'back':  return { toL: (x, y) => [x, -y], toP: (a, b) => [a, -b], ovA0: o.L, ovA1: o.R, ovB0: o.B, ovB1: o.F, keys: { a0: 'L', a1: 'R', b0: 'B', b1: 'F' } };
+    case 'left':  return { toL: (x, y) => [y, x],  toP: (a, b) => [b, a],  ovA0: o.F, ovA1: o.B, ovB0: o.L, ovB1: o.R, keys: { a0: 'F', a1: 'B', b0: 'L', b1: 'R' } };
+    case 'right': return { toL: (x, y) => [y, -x], toP: (a, b) => [-b, a], ovA0: o.F, ovA1: o.B, ovB0: o.R, ovB1: o.L, keys: { a0: 'F', a1: 'B', b0: 'R', b1: 'L' } };
+    default:      return { toL: (x, y) => [x, y],  toP: (a, b) => [a, b],  ovA0: o.L, ovA1: o.R, ovB0: o.F, ovB1: o.B, keys: { a0: 'L', a1: 'R', b0: 'F', b1: 'B' } };
   }
 }
 
@@ -310,6 +310,7 @@ export function computeRoof(input) {
     if (f.ovA0 > 0 || f.ovA1 > 0) add('配件', '1.5" 角鐵', Math.round(longest.rail), 2 + maxPieces, '左右兩側（鎖包角）＋每段橫樑中間');
     else out.notes.push('左右沒伸出去，不用角鐵（師傅 12/03）。');
     out.drawings.rafters = rafterInfo.map((r) => r.rail);
+    fasciaSingle();
   }
 
   // ── 雙斜（長方形）：照 v2 實單驗證過的公式 ─────────────────────────────
@@ -408,7 +409,18 @@ export function computeRoof(input) {
       const kind = along[sd];
       const segs = kind === 'gable' ? faces.map((F) => F.flat) : [pp];
       segs.forEach((len) => { const { k, each } = piecesOf(len, 600);
-        add('封邊', `屋頂${nm[sd]}封邊`, each, k, `${kind === 'gable' ? '斜面' : '簷口'}長${len}${k > 1 ? `分${k}支` : ''}（料長怎麼抓：不確定）`); });
+        add('封邊', `屋頂${nm[sd]}封邊（裝潢板）`, each, k, `${kind === 'gable' ? '斜面' : '簷口'}長${len}${k > 1 ? `分${k}支` : ''}（料長怎麼抓：不確定）`); });
+    });
+  }
+
+  function fasciaSingle() {
+    const sides = s.rules.fascia || []; if (!sides.length) return;
+    const nm = { L: '左', R: '右', F: '前', B: '後' };
+    trimsFromOutline((side, len) => {
+      const sd = f.keys[side]; if (!sides.includes(sd)) return;
+      const L = Math.round(side === 'a0' || side === 'a1' ? len * Math.sqrt(1 + sl * sl) : len);   // 順坡那兩邊量斜長
+      const { k, each } = piecesOf(L, 600);
+      add('封邊', `屋頂${nm[sd]}封邊（裝潢板）`, each, k, `${side[0] === 'a' ? '斜面' : '簷口'}長${L}${k > 1 ? `分${k}支` : ''}（料長怎麼抓：不確定）`);
     });
   }
 
@@ -461,7 +473,7 @@ export const PRESETS = [
       houses: [{ x: 0, y: 0, w: 600, d: 300 }, { x: 600, y: 0, w: 600, d: 300 }],
       type: 'single', high: 'front', sr: 1, ov: { F: 30, B: 30, L: 20, R: 20 },
       cType: '100', cThick: 2.3, panel: { kind: '三合一', mat: '白鐵烤漆', color: '鐵灰', w: 75 },
-      rules: { sideTrimAdd: 20, cMaxPiece: 700, gutter: '藝術', gutterSpare: 3 },
+      rules: { sideTrimAdd: 20, cMaxPiece: 700, gutter: '藝術', gutterSpare: 3, fascia: [] },
     },
     expect: [['C型鋼', '斜樑', 345, 6], ['C型鋼', '中柱', 30, 6], ['C型鋼', '橫樑', 620, 12], ['浪板', '*', 360, 17],
       ['包角', '左右包角*', 380, 2], ['包角', '橫向包角*', 420, 3], ['水槽', '白鐵藝術水槽', 630, 2], ['配件', '1.5" 角鐵', 345, 4]],
@@ -473,7 +485,7 @@ export const PRESETS = [
       houses: [{ x: 0, y: 0, w: 600, d: 400 }],
       type: 'single', high: 'front', sr: 1, ov: { F: 50, B: 30, L: 30, R: 30 },
       cType: '100', cThick: 2.3, panel: { kind: '清版', mat: '白鐵烤漆', color: '白色', w: 75 },
-      rules: { sideTrimAdd: 10, cMaxPiece: 700 },
+      rules: { sideTrimAdd: 10, cMaxPiece: 700, fascia: [] },
     },
     expect: [['C型鋼', '斜樑', 465, 4], ['C型鋼', '中柱', 40, 4], ['C型鋼', '橫樑', 660, 7], ['浪板', '*', 480, 9],
       ['包角', '左右包角*', 490, 2], ['包角', '橫向包角*', 340, 2]],
@@ -484,7 +496,7 @@ export const PRESETS = [
       houses: [{ x: 0, y: 0, w: 400, d: 600 }, { x: 0, y: 600, w: 400, d: 600 }],
       type: 'gable', axis: 'y', sr: 2, ov: { F: 150, B: 50, L: 50, R: 50 },
       cType: '100', cThick: 2.3, panel: { kind: '三合一', mat: '白鐵烤漆', color: '鋁紅色', w: 75 },
-      rules: { midPost: false },   // 這張實單叫「斜樑支撐 100×4」（支數跟中間支撐一樣，長度照單 100）
+      rules: { midPost: false, fascia: [] },   // 這張實單叫「斜樑支撐 100×4」（支數跟中間支撐一樣，長度照單 100）
     },
     expect: [['C型鋼', '前斜樑', 735, 4], ['C型鋼', '後斜樑', 635, 4], ['C型鋼', '中柱', 120, 4], ['C型鋼', '橫樑', 500, 20],
       ['C型鋼', '斜樑支撐', 100, 4], ['浪板', '*', 755, 7], ['浪板', '*', 655, 7], ['包角', '包角*', 405, 4], ['包角', '包角*', 355, 4],
@@ -498,7 +510,7 @@ export const PRESETS = [
       houses: [{ x: 0, y: 200, w: 600, d: 400 }, { x: 600, y: 0, w: 400, d: 600 }],
       type: 'gable', axis: 'y', sr: 2, ov: { F: 50, B: 50, L: 0, R: 50 },
       cType: '100', cThick: 2.5, panel: { kind: '琉璃瓦', mat: '白鐵烤漆', color: '鐵灰', w: 75 },
-      rules: { cMaxPiece: 700, gPanelAdd: 0, gRailCut: 17, gTrim: 'panel20', ridgeAdd: 30, supportLen: 60, supportQty: 2,
+      rules: { fascia: [], cMaxPiece: 700, gPanelAdd: 0, gRailCut: 17, gTrim: 'panel20', ridgeAdd: 30, supportLen: 60, supportQty: 2,
         angles: 3, purlinCut: 4, screws: { panel: 3, c: 1, nail: 1 },
         extras: [['配件', '固定座 4孔', null, 20, '照單（鎖哪裡、怎麼抓：待問）'], ['配件', '固定座 2孔', null, 30, '照單（鎖哪裡、怎麼抓：待問）']] },
     },

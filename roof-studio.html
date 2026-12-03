@@ -172,6 +172,8 @@ details summary{cursor:pointer;font-size:13px;color:var(--sub);font-weight:700;p
           <div><div class="lbl">右</div><input id="ovR" inputmode="numeric"></div>
           <div></div><div><div class="lbl">前</div><input id="ovF" inputmode="numeric"></div><div></div>
         </div>
+        <div class="row" style="margin-top:10px"><label>封邊</label><div class="segs" id="fasciaSeg">
+          <button data-f="F">前</button><button data-f="B">後</button><button data-f="L">左</button><button data-f="R">右</button></div></div>
       </div>
       <div class="sec">
         <h3>材料</h3>
@@ -247,6 +249,7 @@ function update(refit){
 
 // ═══ 設定表單 ═══
 function syncForm(){
+  document.querySelectorAll('#fasciaSeg button').forEach(b=>b.classList.toggle('on',(S.rules.fascia||[]).includes(b.dataset.f)));
   setSeg('typeSeg','t',S.type); setSeg('highSeg','h',S.high); setSeg('axisSeg','a',S.axis);
   $('rowHigh').style.display = S.type==='single'?'':'none';
   $('rowAxis').style.display = S.type==='gable'?'':'none';
@@ -263,6 +266,8 @@ function srHint(){
 }
 function setSeg(id,k,v){ document.querySelectorAll('#'+id+' button').forEach(b=>b.classList.toggle('on', b.dataset[k]===v)); }
 function bindSeg(id,k,fn){ document.querySelectorAll('#'+id+' button').forEach(b=>b.onclick=()=>{ fn(b.dataset[k]); syncForm(); update(); }); }
+document.querySelectorAll('#fasciaSeg button').forEach(b=>b.onclick=()=>{ const f=new Set(S.rules.fascia||[]); f.has(b.dataset.f)?f.delete(b.dataset.f):f.add(b.dataset.f);
+  S.rules.fascia=['F','B','L','R'].filter(x=>f.has(x)); b.classList.toggle('on',f.has(b.dataset.f)); update(); });
 bindSeg('typeSeg','t',v=>S.type=v); bindSeg('highSeg','h',v=>S.high=v); bindSeg('axisSeg','a',v=>S.axis=v);
 document.querySelectorAll('.stepper button').forEach(b=>b.onclick=()=>{ S.sr=Math.max(0.5,Math.round((S.sr+ +b.dataset.d)*10)/10); syncForm(); update(); srHint(); });
 const num=(id,fn)=>{ $(id).addEventListener('change',()=>{ const v=parseFloat($(id).value); if(!isNaN(v)){ fn(v); update(); srHint(); } }); };
