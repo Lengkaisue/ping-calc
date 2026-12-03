@@ -399,29 +399,46 @@ export function computeRoof(input) {
     (s.rules.extras || []).forEach(([c, n, l, q, note]) => add(c, n, l, q, note || '照這案實單'));
   }
 
-  // 屋頂封邊：照平面的前後左右（雙斜：左右＝兩頭山牆那兩邊，各有前後兩段斜面；前後＝簷口那一邊）
-  // 封邊料長＝那一邊的長度、超過600分支（長度怎麼加、用什麼料：不確定，等師傅給單）
+  // 屋頂封邊（師傅 12/04 永安：「是側面整個封起來」）＝牆線那一面、從組合屋頂封到浪板底，裝潢板直立一片寬35、每片照斜度裁。
+  // 簷口那邊（前/後）牆頂到浪板底只有斜樑＋橫樑那段高；山牆那邊是整塊三角（單斜是梯形）。
+  // 料單列「片數」＋每片裁長（取那片最高點、進位到1cm）；裝潢板原料一支多長、一支裁幾片：不確定。
+  function sealSide(nm, s0, s1, topAt, peak) {
+    const FW = 35;
+    const cuts = new Map(); let n = 0;
+    for (let t = s0; t < s1 - 0.5; t += FW) {
+      const e = Math.min(s1, t + FW);
+      const L = Math.ceil(Math.max(topAt(t), topAt(e), topAt(Math.min(Math.max(peak ?? t, t), e))) - W - 1e-6);
+      cuts.set(L, (cuts.get(L) || 0) + 1); n++;
+      mem({ kind: 'fascia', side: nm, s0: t, s1: e, len: L });
+    }
+    const list = [...cuts.entries()].sort((x, y) => y[0] - x[0]).map(([L, q]) => `${L}×${q}`).join('、');
+    add('封邊', `屋頂${nm}封邊（裝潢板直立）`, null, n, `片（寬35）每片裁長：${list}`);
+  }
+  // 浪板底＝斜樑底＋斜樑10＋橫樑10（垂直量要除 cos）
+  function sheetUnder(zb) { return zb + 20 * Math.sqrt(1 + sl * sl); }
+  function NM(sd) { return { L: '左', R: '右', F: '前', B: '後' }[sd]; }
   function fasciaGable(faces, pp) {
     const sides = s.rules.fascia || []; if (!sides.length) return;
-    const nm = { L: '左', R: '右', F: '前', B: '後' };
-    const along = s.axis === 'y' ? { L: 'gable', R: 'gable', F: 'eave0', B: 'eave1' } : { F: 'gable', B: 'gable', L: 'eave0', R: 'eave1' };
+    const bmid = (B0h + B1h) / 2, ridgeH = Math.round((B1h - B0h) / 2 * sl);
+    const zb = (b) => W + ridgeH - sl * Math.abs(b - bmid);
+    const along = s.axis === 'y' ? { L: 'gable', R: 'gable', F: B0h, B: B1h } : { F: 'gable', B: 'gable', L: B0h, R: B1h };
     sides.forEach((sd) => {
-      const kind = along[sd];
-      const segs = kind === 'gable' ? faces.map((F) => F.flat) : [pp];
-      segs.forEach((len) => { const { k, each } = piecesOf(len, 600);
-        add('封邊', `屋頂${nm[sd]}封邊（裝潢板）`, each, k, `${kind === 'gable' ? '斜面' : '簷口'}長${len}${k > 1 ? `分${k}支` : ''}（料長怎麼抓：不確定）`); });
+      if (along[sd] === 'gable') sealSide(NM(sd), B0h, B1h, (b) => sheetUnder(zb(b)), bmid);
+      else { const h = sheetUnder(zb(along[sd])); sealSide(NM(sd), A0h, A1h, () => h); }
     });
+    if (!rect) out.notes.push('L型的封邊是照外框長方形估的，缺角那邊怎麼封：不確定。');
   }
 
   function fasciaSingle() {
     const sides = s.rules.fascia || []; if (!sides.length) return;
-    const nm = { L: '左', R: '右', F: '前', B: '後' };
-    trimsFromOutline((side, len) => {
-      const sd = f.keys[side]; if (!sides.includes(sd)) return;
-      const L = Math.round(side === 'a0' || side === 'a1' ? len * Math.sqrt(1 + sl * sl) : len);   // 順坡那兩邊量斜長
-      const { k, each } = piecesOf(L, 600);
-      add('封邊', `屋頂${nm[sd]}封邊（裝潢板）`, each, k, `${side[0] === 'a' ? '斜面' : '簷口'}長${L}${k > 1 ? `分${k}支` : ''}（料長怎麼抓：不確定）`);
+    const zb = (b) => W + sl * (B1h - b);
+    const sideOf = {}; Object.entries(f.keys).forEach(([k, v]) => { sideOf[v] = k; });
+    sides.forEach((sd) => {
+      const k = sideOf[sd]; if (!k) return;
+      if (k === 'a0' || k === 'a1') sealSide(NM(sd), B0h, B1h, (b) => sheetUnder(zb(b)));
+      else { const h = sheetUnder(zb(k === 'b0' ? B0h : B1h)); sealSide(NM(sd), A0h, A1h, () => h); }
     });
+    if (!rect) out.notes.push('L型的封邊是照外框長方形估的，缺角那邊怎麼封：不確定。');
   }
 
   function trimsFromOutline(cb) {
