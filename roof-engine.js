@@ -39,7 +39,8 @@ export const DEFAULTS = {
     screws: null,          // {panel, c, nail} 包數直接照單；null＝照規則算
     extras: [],            // 這案固定要叫的其他料 [分類, 品名, 長, 數量, 說明]
     fascia: [],            // 屋頂要封邊的邊：'L'左 'R'右 'F'前 'B'後（永安：前後右）
-    midPost: false,        // 斜樑太長、中間加一支單C支撐（後壁楊嘉雯做法：立在中柱跟牆之間正中間，頂面斜切）
+    midPost: 'auto',       // 斜樑中間加單C支撐（後壁楊嘉雯做法）。'auto'＝斜樑≥midPostMin 才加（師傅 12/03：5米以上就要有）；true 一律加；false 不加
+    midPostMin: 500,
   },
 };
 
@@ -207,7 +208,7 @@ export function computeRoof(input) {
     const touching = (L) => R.filter((r) => L >= r.a0 - TOL && L <= r.a1 + TOL);
 
     // 斜樑（雙C）＋中柱（雙C）＋封口板
-    const rafterInfo = [];
+    const rafterInfo = []; let usedMid = false;
     lines.forEach((L, li) => {
       const T = touching(L);
       const bmin = Math.min(...T.map((r) => r.b0)), bmax = Math.max(...T.map((r) => r.b1));
@@ -219,6 +220,16 @@ export function computeRoof(input) {
       mem({ kind: 'rafter', key: k, label: `斜樑 ${rail}（雙C）`, a: ac, b0: sb, b1: sb + rail, z0: zAt(sb), z1: zAt(sb + rail), dbl: true, p0: P3(ac, sb, zAt(sb)), p1: P3(ac, sb + rail, zAt(sb + rail)) });
       add('自備', '封口板10x10 1.2t', null, 2, '斜樑兩頭各一片，師傅自己有料');
       rafterInfo.push({ a: ac, sb, rail });
+      // 斜樑中間支撐：斜樑夠長時，在每兩個支點（中柱、低邊牆）中間立一支單C
+      if (s.rules.midPost === true || (s.rules.midPost === 'auto' && rail >= s.rules.midPostMin)) {
+        const sup = uniqSorted([...T.map((r) => r.b0 + 5), bLow]);
+        for (let i = 0; i + 1 < sup.length; i++) {
+          const bm = (sup[i] + sup[i + 1]) / 2, hh = sl * (bLow - bm), len = Math.round(hh);
+          const pk = add('C型鋼', '斜樑中間支撐（單C）', len, 1, '斜樑5米以上中間要撐，頂面照坡度斜切（後壁楊嘉雯做法）');
+          mem({ kind: 'post1', key: pk, label: `斜樑中間支撐 ${len}（單C）`, a: ac, b: bm, p0: P3(ac, bm, W), p1: P3(ac, bm, W + hh) });
+          usedMid = true;
+        }
+      }
       // 中柱：每間房子在這條線上的高邊各一組
       uniqSorted(T.map((r) => r.b0)).forEach((b0) => {
         // 下料長＝中柱中心處的高度；頂面斜切：高邊＋半個深度、低邊－半個深度（新化 30 → 高30.5／低29.5）
@@ -319,6 +330,8 @@ export function computeRoof(input) {
     });
     out.drawings.posts.push({ len: ridgeH, hi: ridgeH, lo: r1(ridgeH - sl * 5), deg: r1(Math.atan(sl) * 180 / Math.PI), depth: 10, gable: true });
     let sheets = 0;
+    const midOn = (rail) => s.rules.midPost === true || (s.rules.midPost === 'auto' && rail >= s.rules.midPostMin);
+    const anyMid = faces.some((F) => midOn(F.flat - s.rules.gRailCut));
     faces.forEach((F) => {
       const rail = F.flat - s.rules.gRailCut, panel = F.flat + s.rules.gPanelAdd;
       lines.forEach((L, li) => {
@@ -326,10 +339,10 @@ export function computeRoof(input) {
         const k = add('C型鋼', `${F.name}斜樑`, rail, 2, '雙C 一組2支');
         const bs = bmid, be = bmid + F.dirb * rail;
         mem({ kind: 'rafter', key: k, label: `${F.name}斜樑 ${rail}`, a: ac, dbl: true, p0: P3(ac, bs, zAt(bs)), p1: P3(ac, be, zAt(be)) });
-        if (F === faces[0] && s.rules.supportQty == null) add('C型鋼', '斜樑支撐', s.rules.supportLen, 2, '每組斜樑一組（實單 100×4；長度會不會隨跨距變：不確定）');
+        if (F === faces[0] && s.rules.supportQty == null && !anyMid) add('C型鋼', '斜樑支撐', s.rules.supportLen, 2, '每組斜樑一組（實單 100×4；長度會不會隨跨距變：不確定）');
       });
       // 斜樑中間支撐：每條斜樑線、在中脊和這一面牆中間立一支單C（後壁楊嘉雯 824 斜樑底下那兩支的做法）
-      if (s.rules.midPost) {
+      if (midOn(rail)) {
         const edge = F.dirb < 0 ? B0h : B1h, bm = (bmid + edge) / 2, hh = ridgeH - sl * Math.abs(bm - bmid);
         const len = Math.round(hh);
         lines.forEach((L, li) => {
@@ -471,6 +484,7 @@ export const PRESETS = [
       houses: [{ x: 0, y: 0, w: 400, d: 600 }, { x: 0, y: 600, w: 400, d: 600 }],
       type: 'gable', axis: 'y', sr: 2, ov: { F: 150, B: 50, L: 50, R: 50 },
       cType: '100', cThick: 2.3, panel: { kind: '三合一', mat: '白鐵烤漆', color: '鋁紅色', w: 75 },
+      rules: { midPost: false },   // 這張實單叫「斜樑支撐 100×4」（支數跟中間支撐一樣，長度照單 100）
     },
     expect: [['C型鋼', '前斜樑', 735, 4], ['C型鋼', '後斜樑', 635, 4], ['C型鋼', '中柱', 120, 4], ['C型鋼', '橫樑', 500, 20],
       ['C型鋼', '斜樑支撐', 100, 4], ['浪板', '*', 755, 7], ['浪板', '*', 655, 7], ['包角', '包角*', 405, 4], ['包角', '包角*', 355, 4],
