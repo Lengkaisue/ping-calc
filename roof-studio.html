@@ -111,6 +111,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--sub);font-weight:700;p
 .dcard .sub{color:var(--sub);font-size:13px;margin-bottom:8px}
 .dcard svg{width:100%;height:auto;display:block}
 @media print{ header,.panel,.seg,.badge,.tools{display:none!important} .body{display:block} .stage{position:static} #vdraw{position:static;display:block!important;padding:0} }
+@media (max-width:700px){ .gapHint{display:none} #gapSum{font-size:12px} }
 </style>
 </head>
 <body>
@@ -469,8 +470,8 @@ function openGeom(o){ const h=S.houses[o.h]; if(!h) return null; const W=wallInf
   const base = o.wall==='F' ? {p0:[h.x+a0,h.y],p1:[h.x+a1,h.y],n:[0,-1]}
     : o.wall==='B' ? {p0:[h.x+a0,h.y+h.d],p1:[h.x+a1,h.y+h.d],n:[0,1]}
     : o.wall==='L' ? {p0:[h.x,h.y+a0],p1:[h.x,h.y+a1],n:[-1,0]} : {p0:[h.x+h.w,h.y+a0],p1:[h.x+h.w,h.y+a1],n:[1,0]};
-  const lg=leftGap(o,h), rg=Math.round(W.L-T.w-lg);
-  return Object.assign(base,{gap,lg:Math.round(lg),rg,label:`${T.name} 左${Math.round(lg)}｜右${rg}`}); }
+  const r1=x=>Math.round(x*10)/10, lg=r1(leftGap(o,h)), rg=r1(W.L-T.w-lg);   // 留一位小數，左＋寬＋右才剛好等於牆長
+  return Object.assign(base,{gap,lg,rg,label:`${T.name} 左${lg}｜右${rg}`}); }
 // 從屋外看：前、右牆的左邊＝牆起點；後、左牆的左邊＝牆終點
 function leftGap(o,h){ const W=wallInfo(h,o.wall), T=OPEN[o.type], off=openOff(o,h); return (o.wall==='F'||o.wall==='R')?off:W.L-T.w-off; }
 function setLeftGap(o,v){ const h=S.houses[o.h], W=wallInfo(h,o.wall), T=OPEN[o.type]; v=Math.max(0,Math.min(W.L-T.w,v));
@@ -662,12 +663,13 @@ function buildOpenings(){
 function openInfo(k,edit){ const info=$('info'), o=S.openings[k], g=o&&openGeom(o); if(!g){ info.style.display='none'; return; }
   const box='width:72px;padding:6px;border:1px solid var(--line);border-radius:8px;font-size:16px;font-weight:700;text-align:center';
   info.innerHTML=`<b>${OPEN[o.type].name}</b>　左邊離角 <input id="gapIn" type="number" inputmode="decimal" value="${g.lg}" style="${box}"> cm　右邊離角 <input id="gapInR" type="number" inputmode="decimal" value="${g.rg}" style="${box}"> cm`+
-    `<button class="x" id="infoX">✕</button><div style="color:var(--sub);font-size:12px;margin-top:4px">從屋外看的左右，打哪邊都可以，另一邊自己算。拖曳會卡在整片庫板上；要特別尺寸（例如門邊30）就在這裡打公分數</div>`;
+    `<button class="x" id="infoX">✕</button><div id="gapSum" style="font-size:13px;margin-top:4px"></div><div class="gapHint" style="color:var(--sub);font-size:12px;margin-top:2px">從屋外看的左右，打哪邊都可以，另一邊自己算。拖曳會卡在整片庫板上；要特別尺寸（例如門邊30）就在這裡打公分數</div>`;
   info.style.display='block';
   const inL=$('gapIn'), inR=$('gapInR'), tot=g.lg+g.rg;   // 左＋右＝牆長－門窗寬，固定
+  const T=OPEN[o.type], WL=wallInfo(S.houses[o.h],o.wall).L, sum=()=>{ const g2=openGeom(o); $('gapSum').innerHTML=`左 <b>${g2.lg}</b> ＋ ${T.name}寬 <b>${T.w}</b>（${T.slots===1?'一片庫板':'兩片庫板'}）＋ 右 <b>${g2.rg}</b> ＝ 牆長 <b>${WL}</b>`; }; sum();
   const set=(side,fin)=>{ const inp=side==='L'?inL:inR, v=parseFloat(inp.value); if(isNaN(v)) return;
     setLeftGap(o, side==='L'?v:tot-v); const g2=openGeom(o);
-    if(side==='L'||fin) inR.value=g2.rg; if(side==='R'||fin) inL.value=g2.lg; buildOpenings(); renderPlan(); };
+    if(side==='L'||fin) inR.value=g2.rg; if(side==='R'||fin) inL.value=g2.lg; sum(); buildOpenings(); renderPlan(); };
   [['L',inL],['R',inR]].forEach(([sd,inp])=>{ inp.addEventListener('input',()=>set(sd,false)); inp.addEventListener('change',()=>set(sd,true));
     inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ set(sd,true); inp.blur(); } }); });
   if(edit){ inL.focus(); inL.select(); }
