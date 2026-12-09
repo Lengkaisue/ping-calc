@@ -457,11 +457,14 @@ var D = {"parts":[{"n":"隔間A_立柱1_50x50x2.0","s":"方管 50x50x2.0","L":25
   });
 })();
 
-/* ---- 現場清點打勾（存在這支手機／電腦裡，重開還在） ---- */
+/* ---- 現場清點打勾：存在雲端（tinan-work Firebase），誰勾大家都看得到；本機留一份備用 ---- */
 var TROWS = '#steelgrid tr.len, tr.xrow';      /* 所有能打勾的列：鋼材＋其他區 */
-var TKEY = 'steel4x6-order-ticks', ticks = {};
+var TKEY = 'steel4x6-order-ticks', ticks = {}, tickOnline = false;
+var FB = 'https://tinan-work-default-rtdb.asia-southeast1.firebasedatabase.app/crew/_order/steel-4x6/ticks';
 try{ ticks = JSON.parse(localStorage.getItem(TKEY) || '{}') || {}; }catch(e){ ticks = {}; }
 function tickKey(tr){ return tr.getAttribute('data-spec')+'|'+tr.getAttribute('data-len'); }
+function fbKey(k){ return encodeURIComponent(k).replace(/\./g,'%2E'); }      /* Firebase 名稱不能有 . */
+function fbUn(k){ try{ return decodeURIComponent(k); }catch(e){ return k; } }
 function tickSave(){
   try{ if(Object.keys(ticks).length) localStorage.setItem(TKEY, JSON.stringify(ticks));
        else localStorage.removeItem(TKEY); }catch(e){}
@@ -470,18 +473,43 @@ function tickShow(){
   var c = 0, n = 0;                             /* 上面那條進度只算鋼材 */
   document.querySelectorAll(TROWS).forEach(function(tr){ var d = !!ticks[tickKey(tr)], st = tr.classList.contains('len');
     tr.classList.toggle('done', d); tr.querySelector('.ck input').checked = d; if(st){ n++; if(d) c++; } });
-  document.getElementById('tickcnt').textContent = '已點 '+c+' / '+n+' 列';
+  document.getElementById('tickcnt').textContent = '已點 '+c+' / '+n+' 列' + (tickOnline ? '　· 大家同步' : '　· 連線中…');
+}
+function fbSend(method, path, body){
+  return fetch(FB + path + '.json', { method: method, body: body === undefined ? undefined : JSON.stringify(body) })
+    .then(function(r){ if(!r.ok) throw new Error(r.status); })
+    .catch(function(){ tickOnline = false; tickShow(); alert('沒存到雲端（網路不通？）這個勾只在這支手機上，等一下再點一次'); });
 }
 function tick(box){
   var k = tickKey(box.closest('tr'));
-  if(box.checked) ticks[k] = 1; else delete ticks[k];
+  if(box.checked){ ticks[k] = 1; fbSend('PUT', '/' + encodeURIComponent(fbKey(k)), true); }
+  else { delete ticks[k]; fbSend('DELETE', '/' + encodeURIComponent(fbKey(k))); }
   tickSave(); tickShow();
 }
 function tickClear(){
   if(!Object.keys(ticks).length) return;
-  if(!confirm('要把全部的勾清掉嗎？（鋼材、裝潢板、屋頂、塑木都會清）')) return;
-  ticks = {}; tickSave(); tickShow();
+  if(!confirm('要把全部的勾清掉嗎？（鋼材、裝潢板、屋頂、塑木都會清，而且【所有人】的畫面都會一起清掉）')) return;
+  ticks = {}; tickSave(); tickShow(); fbSend('DELETE', '');
 }
+(function(){ /* 跟雲端保持同步：別人一勾，這邊一兩秒內就跟著變 */
+  if(!window.EventSource) return;
+  var es = new EventSource(FB + '.json');
+  function apply(ev){
+    var m; try{ m = JSON.parse(ev.data); }catch(e){ return; }
+    if(!m) return;
+    if(m.path === '/'){
+      var t = {}; if(m.data) Object.keys(m.data).forEach(function(k){ if(m.data[k]) t[fbUn(k)] = 1; });
+      if(ev.type === 'patch'){ Object.keys(t).forEach(function(k){ ticks[k] = 1; }); } else ticks = t;
+    } else {
+      var k = fbUn(m.path.slice(1));
+      if(m.data) ticks[k] = 1; else delete ticks[k];
+    }
+    tickOnline = true; tickSave(); tickShow();
+  }
+  es.addEventListener('put', apply);
+  es.addEventListener('patch', apply);
+  es.onerror = function(){ tickOnline = false; tickShow(); };
+})();
 (function(){ /* 料單改過以後，舊的勾對不到列就丟掉 */
   var have = {}, keep = {};
   document.querySelectorAll(TROWS).forEach(function(tr){ have[tickKey(tr)] = 1; });
