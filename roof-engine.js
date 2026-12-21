@@ -202,7 +202,8 @@ export function computeRoof(input) {
     const main = [...cnt.entries()].sort((x, y) => y[1] - x[1])[0][0];
     const odd = [...new Set(g.filter((v) => v !== main))];
     const txt = `${face ? face + '面' : ''}淨空 ${main}${odd.length ? '（頭尾 ' + odd.join('／') + '）' : ''}`;
-    [...new Set(keys)].forEach((k) => { const it = items.get(k); if (!it) return; it.note = it.note && !it.note.includes(txt) ? it.note + '；' + txt : txt; });
+    [...new Set(keys)].forEach((k) => { const it = items.get(k); if (!it) return; it.note = it.note && !it.note.includes(txt) ? it.note + '；' + txt : txt;
+      it.note = it.note.replace(/^.面淨空 (\S+)；.面淨空 \1$/, '兩面淨空 $1'); });
   };
   const W = s.wallTop;
   const mem = (m) => { out.members.push(m); };
@@ -267,10 +268,10 @@ export function computeRoof(input) {
     // 橫樑：從高點切齊起排，間距不超過 pmax（照 v2 已驗證公式）
     const longest = rafterInfo.reduce((m, r) => (r.rail > m.rail ? r : m), rafterInfo[0]);
     const Bs = longest.sb, run = longest.rail;
-    const n = Math.max(2, Math.ceil(run / s.pmax) + 1), sp = run / (n - 1);
+    const n = Math.max(2, Math.ceil(run / s.pmax) + 1), sp = (run - FW) / (n - 1);   // 頭尾切齊、中間平均分（師傅 12/22：頭尾那格不能比較小）
     const rows = [], pKeys = [];
     for (let k = 0; k < n; k++) {
-      const b = Bs + Math.min(Math.max(sp * k, 2.5), run - 2.5);   // 量同一邊每 sp 一支，頭尾兩支切齊斜樑頭尾
+      const b = Bs + FW / 2 + sp * k;                            // 第一支切齊斜樑頭、最後一支切齊斜樑尾，每格一樣
       // 這一排經過哪些房子（出簷範圍也算）
       const cov = R.filter((r) => b >= r.b0 - f.ovB0 - TOL && b <= r.b1 + f.ovB1 + TOL);
       const segs = uniqSorted(cov.flatMap((r) => [r.a0])).map(() => null);
@@ -382,11 +383,11 @@ export function computeRoof(input) {
       }
       // 橫樑：配置長＝斜樑長−15（首支從中脊端內縮15）
       const run = rail - 15;
-      const n = Math.max(2, Math.ceil(run / s.pmax) + 1), sp = run / (n - 1);
+      const n = Math.max(2, Math.ceil(run / s.pmax) + 1), sp = (rail - FW / 2 - 15) / (n - 1);   // 中脊端內縮15、尾端切齊，中間平均分
       const gB = [], gK = [];
       for (let k = 0; k < n; k++) {
         const d = 15 + sp * k;                                   // 從中脊端內縮15起，每 sp 一支
-        const b = bmid + F.dirb * Math.min(d, rail - 2.5);
+        const b = bmid + F.dirb * d;
         gB.push(b);
         splitOnLines(A0, A1, lines, s.rules.cMaxPiece).forEach(([p0, p1]) => {
           const len = Math.round(p1 - p0) - s.rules.purlinCut;
