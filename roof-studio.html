@@ -572,7 +572,7 @@ function renderPlan(){
     c.fillStyle='#c43c2c';
     R.members.filter(m=>m.kind==='post').forEach(m=>{ c.beginPath(); c.arc(X(m.p0[0]),Y(m.p0[1]),5*dpr,0,7); c.fill(); });
     c.strokeStyle='rgba(60,70,80,.7)'; c.lineWidth=2*dpr;
-    R.members.filter(m=>m.kind==='rafter').forEach(m=>{ c.beginPath(); c.moveTo(X(m.p0[0]),Y(m.p0[1])); c.lineTo(X(m.p1[0]),Y(m.p1[1])); c.stroke(); });
+    R.members.filter(m=>m.kind==='rafter').forEach(m=>{ c.beginPath(); c.moveTo(X(m.p0[0]),Y(m.p0[1])); c.lineTo(X(m.p1[0]),Y(m.p1[1])); c.stroke(); });    drawPurlinDims(c,X,Y,dpr);
   }
   // 方向字
   c.fillStyle='#66707a'; c.font=`${12*dpr}px sans-serif`; c.textAlign='center';
@@ -582,6 +582,37 @@ function renderPlan(){
   if(R.ok && S.type==='single'){ const t=({front:'▼',back:'▲',left:'◀',right:'▶'}[S.high])+' 高點在'+SN(HK[S.high]);
     c.fillStyle='#e8711c'; c.font=`700 ${13*dpr}px sans-serif`; c.fillText(t, 110*dpr, 66*dpr); }
   updTools();
+}
+// 平面圖：橫樑線＋每一間的橫樑淨空（料面對料面，不含料寬；師傅 12/16「線要對面」）
+function drawPurlinDims(c,X,Y,dpr){
+  const P=R.members.filter(m=>m.kind==='purlin'); if(!P.length) return;
+  const fw=((C_SPEC[S.cType]||C_SPEC['100']).b);              // 橫樑料寬（翼板）
+  c.save(); c.strokeStyle='rgba(90,100,110,.45)'; c.lineWidth=1*dpr;
+  P.forEach(m=>{ c.beginPath(); c.moveTo(X(m.p0[0]),Y(m.p0[1])); c.lineTo(X(m.p1[0]),Y(m.p1[1])); c.stroke(); });
+  const d0=P[0], L=Math.hypot(d0.p1[0]-d0.p0[0],d0.p1[1]-d0.p0[1]), ux=(d0.p1[0]-d0.p0[0])/L, uy=(d0.p1[1]-d0.p0[1])/L, nx=-uy, ny=ux;
+  const U=(x,y)=>x*ux+y*uy, T=(x,y)=>x*nx+y*ny, face=m=>((m.label||'').match(/（(.)面）/)||[])[1]||'';
+  S.houses.forEach(h0=>{ const h=realBox(h0), cs=[[h.x,h.y],[h.x+h.w,h.y],[h.x,h.y+h.d],[h.x+h.w,h.y+h.d]];
+    const us=cs.map(([x,y])=>U(x,y)), ts=cs.map(([x,y])=>T(x,y)), u0=Math.min(...us), u1=Math.max(...us), t0=Math.min(...ts), t1=Math.max(...ts);
+    const rows=new Map();
+    P.forEach(m=>{ const a=U(m.p0[0],m.p0[1]), b=U(m.p1[0],m.p1[1]); if(Math.max(a,b)<u0+1||Math.min(a,b)>u1-1) return;
+      const t=Math.round(T(m.p0[0],m.p0[1])*10)/10; if(t<t0-120||t>t1+120) return; rows.set(t,face(m)); });
+    const tl=[...rows.keys()].sort((a,b)=>a-b); if(tl.length<2) return;
+    const uu=u0+Math.min(45,(u1-u0)*0.18);                    // 尺寸線放在房子裡靠邊
+    const pt=(u,t)=>[X(u*ux+t*nx),Y(u*uy+t*ny)];
+    c.strokeStyle='#c43c2c'; c.fillStyle='#c43c2c'; c.lineWidth=1.2*dpr; c.font=`700 ${10.5*dpr}px sans-serif`; c.textAlign='center'; c.textBaseline='middle';
+    for(let i=0;i<tl.length-1;i++){ if(rows.get(tl[i])!==rows.get(tl[i+1])) continue;   // 跨中脊那段不標
+      const a=tl[i]+fw/2, b=tl[i+1]-fw/2, g=Math.round((b-a)*2)/2;
+      const A=pt(uu,a), B=pt(uu,b); c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke();
+      [A,B].forEach(Q=>{ const k=4*dpr; c.beginPath(); c.moveTo(Q[0]-ux*k,Q[1]+uy*k); c.lineTo(Q[0]+ux*k,Q[1]-uy*k); c.stroke(); });
+      const M=pt(uu+16*dpr/pv.sc,(a+b)/2);
+      const txt=String(g), tw=c.measureText(txt).width, seg=Math.hypot(B[0]-A[0],B[1]-A[1]), along=Math.abs(nx)>Math.abs(ny);
+      if(along && tw+4*dpr>seg && i%2) continue;             // 橫著擠不下就隔一個標
+      c.fillStyle='rgba(255,255,255,.85)'; c.fillRect(M[0]-tw/2-2*dpr,M[1]-7*dpr,tw+4*dpr,14*dpr); c.fillStyle='#c43c2c'; c.fillText(txt,M[0],M[1]);
+    }
+  });
+  c.fillStyle='#c43c2c'; c.font=`700 ${11*dpr}px sans-serif`; c.textAlign='right'; c.textBaseline='alphabetic';
+  c.fillText('紅字＝橫樑淨空（料面對料面，不含料寬）', pc.width-12*dpr, pc.height-40*dpr);
+  c.restore();
 }
 let drag=null;
 pc.addEventListener('pointerdown',e=>{
@@ -1008,6 +1039,9 @@ function saveHash(){ clearTimeout(hashTimer); hashTimer=setTimeout(async()=>{ tr
 async function loadShared(t){
   try{
     const o=await unpackS(t);
+    // 12/22 以前的連結：封邊是舊預設四邊全封，改成新預設不封（師傅：本來就不封）
+    if(!o.fv && o.rules && JSON.stringify(o.rules.fascia)==='["F","B","L","R"]') o.rules.fascia=[];
+    o.fv=1;
     S=Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), o);
     S.ov=Object.assign({},DEFAULTS.ov,S.ov); S.rules=Object.assign({},DEFAULTS.rules,S.rules); S.panel=Object.assign({},DEFAULTS.panel,S.panel);
     presetId=null; presetSnap=null; selHouse=-1; selKey=null; syncForm(); update(true);
@@ -1033,7 +1067,7 @@ function placePanels(){ const ps=$('pSet');
 mqWide.addEventListener('change',placePanels); placePanels();
 const start=(location.hash||'').slice(1);
 if(start.startsWith('d=')) loadShared(start.slice(2)); else if(PRESETS.some(p=>p.id===start)) loadPreset(start); else newBlank();
-window.__studio={get S(){return S;}, get R(){return R;}, loadPreset, setView, openInfo, dbg:()=>({pv, dpr:window.devicePixelRatio||1, geo:(S.openings||[]).map(openGeom), open:S.openings}), proj:(x,y,z)=>{ const v=V(x,y,z).project(camera), r=renderer.domElement.getBoundingClientRect(); return [r.left+(v.x+1)/2*r.width, r.top+(1-v.y)/2*r.height]; }, look:(e,t)=>{ camera.position.set(...e); controls.target.set(...t); controls.update(); }};
+window.__studio={get S(){return S;}, get R(){return R;}, loadPreset, setView, openInfo, packS, dbg:()=>({pv, dpr:window.devicePixelRatio||1, geo:(S.openings||[]).map(openGeom), open:S.openings}), proj:(x,y,z)=>{ const v=V(x,y,z).project(camera), r=renderer.domElement.getBoundingClientRect(); return [r.left+(v.x+1)/2*r.width, r.top+(1-v.y)/2*r.height]; }, look:(e,t)=>{ camera.position.set(...e); controls.target.set(...t); controls.update(); }};
 </script>
 </body>
 </html>

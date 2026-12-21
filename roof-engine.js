@@ -12,6 +12,7 @@ export const C_SPEC = {           // C型鋼斷面（腹板高/翼板寬/捲邊/
 };
 
 export const DEFAULTS = {
+  fv: 1,                   // 存檔版本：1＝封邊預設不封（12/22）
   houses: [],
   type: 'single',          // single 單斜 / gable 雙斜
   high: 'front',           // 單斜高點在哪邊：front/back/left/right（平面方向：front＝平面下方）
@@ -193,6 +194,16 @@ export function computeRoof(input) {
     it.qty += qty; if (note) it.note = note; items.set(k, it);
     return k;
   };
+  // 橫樑料單備註：寫淨空（料面對料面，不含料寬；師傅 12/16「線要對面」）
+  const FW = (C_SPEC[s.cType] || C_SPEC['100']).b;
+  const gapNote = (bs, keys, face) => {
+    const so = bs.slice().sort((x, y) => x - y), g = so.slice(1).map((v, i) => r1(v - so[i] - FW));
+    const cnt = new Map(); g.forEach((v) => cnt.set(v, (cnt.get(v) || 0) + 1));
+    const main = [...cnt.entries()].sort((x, y) => y[1] - x[1])[0][0];
+    const odd = [...new Set(g.filter((v) => v !== main))];
+    const txt = `${face ? face + '面' : ''}淨空 ${main}${odd.length ? '（頭尾 ' + odd.join('／') + '）' : ''}`;
+    [...new Set(keys)].forEach((k) => { const it = items.get(k); if (!it) return; it.note = it.note && !it.note.includes(txt) ? it.note + '；' + txt : txt; });
+  };
   const W = s.wallTop;
   const mem = (m) => { out.members.push(m); };
   const P3 = (a, b, z) => { const p = f.toP(a, b); return [p[0], p[1], z]; };
@@ -257,7 +268,7 @@ export function computeRoof(input) {
     const longest = rafterInfo.reduce((m, r) => (r.rail > m.rail ? r : m), rafterInfo[0]);
     const Bs = longest.sb, run = longest.rail;
     const n = Math.max(2, Math.ceil(run / s.pmax) + 1), sp = run / (n - 1);
-    const rows = [];
+    const rows = [], pKeys = [];
     for (let k = 0; k < n; k++) {
       const b = Bs + Math.min(Math.max(sp * k, 2.5), run - 2.5);   // 量同一邊每 sp 一支，頭尾兩支切齊斜樑頭尾
       // 這一排經過哪些房子（出簷範圍也算）
@@ -271,7 +282,7 @@ export function computeRoof(input) {
         splitOnLines(e0, e1, lines, s.rules.cMaxPiece).forEach(([p0, p1]) => {
           const len = Math.round(p1 - p0);
           if (len > s.rules.cMaxPiece + 0.5 && !out._longWarn) { out._longWarn = 1; out.warnings.push(`橫樑有一段 ${len} 超過一支料長，斜樑線之間太遠，中間要再加一組斜樑（L型的加法還沒驗證）`); }
-          const kk = add('C型鋼', '橫樑', len, 1, '');
+          const kk = add('C型鋼', '橫樑', len, 1, ''); pKeys.push(kk);
           const z = zAt(b) + 10;                                     // 坐在斜樑上
           mem({ kind: 'purlin', key: kk, label: `橫樑 ${len}`, b, a0: p0, a1: p1, z, p0: P3(p0, b, z), p1: P3(p1, b, z) });
         });
@@ -280,6 +291,7 @@ export function computeRoof(input) {
       void segs;
     }
     out.drawings.purlinFaces.push({ name: '屋頂', rail: run, n, sp: r1(sp), first: '頭尾兩支切齊斜樑頭尾', from: '高點' });
+    if (rows.length > 1) gapNote(rows, pKeys, '');
     out.notes.push(`橫樑 ${n} 排，間距 ${r1(sp)}（不超過 ${s.pmax}），高點第一支切齊斜樑頭`);
     out.notes.push('包角、中脊、水槽叫的長度比屋頂多的那段是兩支搭接重疊用，不是伸出屋體。');
 
@@ -371,17 +383,20 @@ export function computeRoof(input) {
       // 橫樑：配置長＝斜樑長−15（首支從中脊端內縮15）
       const run = rail - 15;
       const n = Math.max(2, Math.ceil(run / s.pmax) + 1), sp = run / (n - 1);
+      const gB = [], gK = [];
       for (let k = 0; k < n; k++) {
         const d = 15 + sp * k;                                   // 從中脊端內縮15起，每 sp 一支
         const b = bmid + F.dirb * Math.min(d, rail - 2.5);
+        gB.push(b);
         splitOnLines(A0, A1, lines, s.rules.cMaxPiece).forEach(([p0, p1]) => {
           const len = Math.round(p1 - p0) - s.rules.purlinCut;
-          const kk = add('C型鋼', '橫樑', len, 1, '');
+          const kk = add('C型鋼', '橫樑', len, 1, ''); gK.push(kk);
           const z = zAt(b) + 10;
           mem({ kind: 'purlin', key: kk, label: `橫樑 ${len}（${F.name}面）`, b, a0: p0, a1: p1, p0: P3(p0, b, z), p1: P3(p1, b, z) });
         });
       }
       out.drawings.purlinFaces.push({ name: `${F.name}面`, rail, n, sp: r1(sp), first: '中脊端內縮15', from: '中脊' });
+      if (gB.length > 1) gapNote(gB, gK, F.name);
       out.notes.push(`${F.name}面橫樑 ${n} 排，間距 ${r1(sp)}（不超過 ${s.pmax}），沿斜樑量同一邊`);
       // 浪板
       const nsh = Math.ceil(pp / pw - 1e-9); sheets += nsh;
