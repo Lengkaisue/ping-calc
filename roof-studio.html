@@ -46,6 +46,8 @@ header a{color:#fff;opacity:.6;text-decoration:none;font-size:13px}
 .info{position:absolute;left:10px;bottom:10px;z-index:6;background:#fff;border-radius:12px;padding:10px 14px;
   box-shadow:0 4px 18px rgba(0,0,0,.18);font-size:14px;display:none;max-width:calc(100% - 20px)}
 .info b{font-size:16px}
+.info .pdia{margin-top:8px;width:min(560px,calc(100vw - 60px))}
+.info .pdh{font-size:13px;color:var(--ink);font-weight:700;margin-bottom:2px}
 .info .ihead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .info .done{border:0;background:var(--ink);color:#fff;border-radius:10px;padding:8px 18px;font-size:15px;font-weight:800;cursor:pointer}
 .info .x{margin-left:12px;border:0;background:var(--chip);border-radius:6px;padding:2px 8px;cursor:pointer}
@@ -704,7 +706,7 @@ function renderDraw(){
   });
   h+=`</div>`;
   // 橫樑間距
-  R.drawings.purlinFaces.forEach(F=>{ h+=`<div class="dcard"><h2>橫樑間距　${F.name}</h2><div class="sub">沿斜樑量（量同一邊），${F.first}，中間每 ${F.sp} 一支，共 ${F.n} 支</div>${purlinSvg(F)}</div>`; });
+  R.drawings.purlinFaces.forEach(F=>{ h+=`<div class="dcard"><h2>橫樑放樣　${F.name}</h2><div class="sub">${purlinHow(F)}。紅字量同一邊（含一支料寬 ${(C_SPEC[S.cType]||C_SPEC['100']).b}）</div>${purlinSvg(F)}</div>`; });
   // 斜樑
   const rafters=R.order.filter(i=>/斜樑$/.test(i.name));
   h+=`<div class="dcard"><h2>斜樑</h2><div class="sub">雙C 口對口，兩頭直切，頭尾各焊一片封口板 10×10。</div>`+
@@ -728,16 +730,30 @@ function postSvg(p, qty){
   <text x="${W-10}" y="88" text-anchor="end" font-size="14" fill="#66707a">高低差 ${(p.hi-p.lo).toFixed(1)}</text>
   </svg>`;
 }
-function purlinSvg(F){
-  const W=720,H=150, L=F.rail, x0=40, x1=W-40, s=(x1-x0)/L, y=70;
-  let g=`<rect x="${x0}" y="${y}" width="${x1-x0}" height="14" fill="#cfd5da" stroke="#1d2329"/>`;
-  const pos=[]; for(let k=0;k<F.n;k++) pos.push(Math.min(L, k*F.sp));       // 量同一邊
-  pos.forEach((p,k)=>{ const x=x0+p*s; g+=`<rect x="${x-3}" y="${y-14}" width="6" height="14" fill="#e8711c"/>`;
-    if(k>0){ const xp=x0+pos[k-1]*s; g+=`<line x1="${xp}" y1="${y+34}" x2="${x}" y2="${y+34}" stroke="#555"/><text x="${(xp+x)/2}" y="${y+52}" text-anchor="middle" font-size="15" font-weight="700">${+(p-pos[k-1]).toFixed(1)}</text>`; } });
-  g+=`<text x="${x0}" y="${y-26}" font-size="13" fill="#66707a">${F.from}</text><text x="${x1}" y="${y-26}" text-anchor="end" font-size="13" fill="#66707a">${F.from==='中脊'?'簷口':'低點'}</text>`;
-  g+=`<text x="${(x0+x1)/2}" y="${H-6}" text-anchor="middle" font-size="13" fill="#66707a">斜樑 ${L}</text>`;
-  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif">${g}</svg>`;
+// 橫樑放樣圖（師傅規則：頭尾切齊、量同一邊；雙斜中脊端先縮15）。chain＝「5／70／75×8」這種寫法
+function purlinSegs(F){ const T=F.ticks||[]; return T.slice(1).map((v,i)=>Math.round(Math.abs(v-T[i])*10)/10); }
+function purlinChain(F){ const g=purlinSegs(F), out=[]; g.forEach(v=>{ const l=out[out.length-1]; if(l&&l.v===v) l.n++; else out.push({v,n:1}); });
+  return out.map(o=>o.n>1?`${o.v}×${o.n}`:`${o.v}`).join('／'); }
+function purlinSvg(F,compact){
+  const fw=(C_SPEC[S.cType]||C_SPEC['100']).b, L=F.rail, inset=F.from==='中脊'?15:0;
+  const W=720,H=compact?120:170, x0=30, x1=W-30, sc=(x1-x0)/L, y=compact?54:70, X=v=>x0+v*sc;
+  const pos=[]; for(let k=0;k<F.n;k++) pos.push(k<F.n-1? inset+F.sp*k : L-fw);   // 每支料的起點（量同一邊）
+  let g=`<rect x="${x0}" y="${y}" width="${x1-x0}" height="16" fill="#cfd5da" stroke="#1d2329"/>`;
+  g+=`<text x="${(x0+x1)/2}" y="${y+12}" text-anchor="middle" font-size="${compact?15:13}" fill="#1d2329">斜樑 ${L}</text>`;
+  pos.forEach(p=>{ g+=`<rect x="${X(p)}" y="${y-16}" width="${Math.max(4,fw*sc)}" height="16" fill="#f2b705" stroke="#8a6a00" stroke-width="1"/>`; });
+  const T=[0,...(inset?[inset]:[]),inset+fw,...pos.slice(1).map((p,k)=>k<F.n-2?p:L)];  // 刻度：頭、(縮15)、料寬、每支同一邊…尾
+  const yd=y+34; g+=`<line x1="${X(0)}" y1="${yd}" x2="${X(L)}" y2="${yd}" stroke="#c43c2c" stroke-width="1.5"/>`;
+  T.forEach(t=>{ g+=`<line x1="${X(t)}" y1="${yd-7}" x2="${X(t)}" y2="${yd+7}" stroke="#c43c2c" stroke-width="1.5"/>`; });
+  if(!compact) for(let i=0;i<T.length-1;i++){ const v=Math.round((T[i+1]-T[i])*10)/10, small=v<20;
+    g+=`<text x="${(X(T[i])+X(T[i+1]))/2}" y="${small?yd+34:yd+22}" text-anchor="middle" font-size="${small?12:15}" font-weight="700" fill="#c43c2c">${v}</text>`; }
+  const a=F.from==='中脊'?'中脊':'斜樑頭', b=F.from==='中脊'?'簷口':'斜樑尾';
+  g+=`<text x="${x0}" y="${y-24}" font-size="${compact?16:13}" fill="#66707a">${a}</text><text x="${x1}" y="${y-24}" text-anchor="end" font-size="${compact?16:13}" fill="#66707a">${b}</text>`;
+  g+=`<text x="${x0}" y="${H-8}" font-size="${compact?19:15}" font-weight="800" fill="#c43c2c">${purlinChain(F)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif">${g}</svg>`;
 }
+function purlinHow(F){ return F.from==='中脊'
+  ? `第一支離中脊縮 15，從料的同一邊量，每 ${F.sp} 一支，最後一支切齊斜樑尾，共 ${F.n} 支`
+  : `第一支切齊斜樑頭，從料的同一邊量，每 ${F.sp} 一支，最後一支切齊斜樑尾，共 ${F.n} 支`; }
 
 // ═══ 立體 ═══
 const V=(x,y,z)=>new THREE.Vector3(x, z, -y);
@@ -987,7 +1003,8 @@ function selectKey(k,label){
   const it=R.order.find(i=>i.key===k); if(!it){ info.style.display='none'; return; }
   const unit=it.cat==='浪板'?'片':'支';
   info.innerHTML=`<b>${it.name}${it.len!=null?'　'+it.len:''}</b>　共 <b style="color:var(--accent)">${it.qty}</b> ${unit}<button class="x" id="infoX">✕</button>`+
-    `<div style="color:var(--sub);font-size:13px;margin-top:4px">${label&&label!==it.name?label+'　':''}${it.note||''}</div>`;
+    `<div style="color:var(--sub);font-size:13px;margin-top:4px">${label&&label!==it.name?label+'　':''}${it.note||''}</div>`+
+    (it.name==='橫樑'?(R.drawings.purlinFaces||[]).map(F=>`<div class="pdia"><div class="pdh">${R.drawings.purlinFaces.length>1?F.name+'：':''}${purlinHow(F)}</div>${purlinSvg(F,true)}</div>`).join(''):'');
   info.style.display='block'; $('infoX').onclick=()=>selectKey(null);
 }
 function applyHighlight(){
@@ -1063,7 +1080,7 @@ function placePanels(){ const ps=$('pSet');
 mqWide.addEventListener('change',placePanels); placePanels();
 const start=(location.hash||'').slice(1);
 if(start.startsWith('d=')) loadShared(start.slice(2)); else if(PRESETS.some(p=>p.id===start)) loadPreset(start); else newBlank();
-window.__studio={get S(){return S;}, get R(){return R;}, loadPreset, setView, openInfo, packS, dbg:()=>({pv, dpr:window.devicePixelRatio||1, geo:(S.openings||[]).map(openGeom), open:S.openings}), proj:(x,y,z)=>{ const v=V(x,y,z).project(camera), r=renderer.domElement.getBoundingClientRect(); return [r.left+(v.x+1)/2*r.width, r.top+(1-v.y)/2*r.height]; }, look:(e,t)=>{ camera.position.set(...e); controls.target.set(...t); controls.update(); }};
+window.__studio={get S(){return S;}, get R(){return R;}, loadPreset, setView, openInfo, packS, selectKey, dbg:()=>({pv, dpr:window.devicePixelRatio||1, geo:(S.openings||[]).map(openGeom), open:S.openings}), proj:(x,y,z)=>{ const v=V(x,y,z).project(camera), r=renderer.domElement.getBoundingClientRect(); return [r.left+(v.x+1)/2*r.width, r.top+(1-v.y)/2*r.height]; }, look:(e,t)=>{ camera.position.set(...e); controls.target.set(...t); controls.update(); }};
 </script>
 </body>
 </html>
