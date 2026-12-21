@@ -46,6 +46,8 @@ header a{color:#fff;opacity:.6;text-decoration:none;font-size:13px}
 .info{position:absolute;left:10px;bottom:10px;z-index:6;background:#fff;border-radius:12px;padding:10px 14px;
   box-shadow:0 4px 18px rgba(0,0,0,.18);font-size:14px;display:none;max-width:calc(100% - 20px)}
 .info b{font-size:16px}
+.info .ihead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.info .done{border:0;background:var(--ink);color:#fff;border-radius:10px;padding:8px 18px;font-size:15px;font-weight:800;cursor:pointer}
 .info .x{margin-left:12px;border:0;background:var(--chip);border-radius:6px;padding:2px 8px;cursor:pointer}
 .planhint{position:absolute;left:0;right:0;bottom:84px;text-align:center;font-size:12px;color:var(--sub);pointer-events:none}
 
@@ -176,14 +178,15 @@ header .case{color:var(--sub);opacity:1}
 }
 /* 房子尺寸卡片 */
 .htiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.htile{display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 4px 7px;border:2px solid transparent;border-radius:18px;background:var(--bg,#fff7ec);cursor:pointer;transition:transform .18s cubic-bezier(.3,1.6,.5,1),box-shadow .18s;box-shadow:0 3px 0 rgba(0,0,0,.06)}
-.htile svg{width:56px;height:40px;overflow:visible}
-.htile b{font-size:15px;font-weight:900;color:#5a4636;letter-spacing:.5px}
-.htile small{font-size:10.5px;color:#a08a76;background:#fff;border-radius:99px;padding:0 7px}
-.htile:hover{transform:translateY(-3px) rotate(-2deg);border-color:var(--ac,#ffb36b);box-shadow:0 7px 14px rgba(0,0,0,.08)}
-.htile:hover svg .roof{transform:translateY(-2px)}
-.htile svg .roof{transition:transform .2s}
-.htile:active{transform:scale(.94)}
+.htile{position:relative;display:flex;flex-direction:column;align-items:center;gap:0;padding:6px 4px 8px;border:1px solid #ece7df;border-radius:16px;background:radial-gradient(120% 80% at 50% 0%,var(--bg,#fff7ec) 0%,#fff 70%);cursor:pointer;transition:transform .2s cubic-bezier(.3,1.5,.5,1),box-shadow .2s,border-color .2s;box-shadow:0 1px 2px rgba(60,40,20,.06),0 4px 10px rgba(60,40,20,.05)}
+.htile svg{width:68px;height:50px;overflow:visible;filter:drop-shadow(0 3px 3px rgba(60,40,20,.12))}
+.htile b{font-size:15px;font-weight:900;color:#3e3229;letter-spacing:.3px;line-height:1.1}
+.htile b i{font-style:normal;color:#b9aa9a;font-weight:600;margin:0 1px}
+.htile small{margin-top:2px;font-size:10.5px;font-weight:700;color:var(--ac,#e08a3c);background:#fff;border:1px solid var(--bd,#f3dcc4);border-radius:99px;padding:0 8px}
+.htile:hover{transform:translateY(-3px);border-color:var(--ac,#ffb36b);box-shadow:0 10px 22px -6px var(--sh,rgba(224,138,60,.35))}
+.htile svg .rf{transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+.htile:hover svg .rf{transform:translateY(-2.5px)}
+.htile:active{transform:scale(.95)}
 /* 其他計算器選單 */
 .tmenu{position:relative}
 .tmenu summary{list-style:none;cursor:pointer;font-size:12.5px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);white-space:nowrap}
@@ -386,20 +389,36 @@ Object.keys(COLORS).forEach(c=>{ const b=document.createElement('button'); b.dat
   b.onclick=()=>{ S.panel.color=c; syncForm(); update(); }; $('colorSw').appendChild(b); });
 SIZES.forEach(([w,d])=>{ const b=document.createElement('button'); b.className='htile';
   // 12/21 師傅：「左邊3X6那些按鈕太單調」→ 卡片：比例縮圖＋尺寸＋坪數
-  // 12/21 師傅：「好醜 要可愛點的」→ 卡通小房子，寬度照長度、顏色照深度
+  // 12/21 師傅：「好醜 要可愛點的」「那個按鈕就不能再改改嗎」→ 立體小房子（長度照比例、深度分色）
   const L=Math.max(w,d), D=Math.min(w,d), ping=(w*d/3.3058).toFixed(1);
-  const PAL={3:['#e6f8ef','#5cc79a','#ff8f70'],4:['#fff1e2','#ffb36b','#e8655a'],5:['#f1ecff','#a98bf0','#6f8df5']}[D]||['#eef4ff','#7aa7f0','#e8655a'];
-  b.style.setProperty('--bg',PAL[0]); b.style.setProperty('--ac',PAL[1]);
-  const bw=20+L*3.6, x0=28-bw/2, x1=28+bw/2, wins=Math.max(1,Math.round(L/3));
-  b.innerHTML=`<svg viewBox="0 0 56 40">
-    <ellipse cx="28" cy="37.5" rx="${bw/2+3}" ry="2" fill="rgba(0,0,0,.08)"/>
-    <rect x="${x0}" y="18" width="${bw}" height="18" rx="3" fill="#fff" stroke="#5a4636" stroke-width="1.6"/>
-    <g class="roof"><path d="M${x0-3} 19.5 L${x0+5} 8 L${x1-5} 8 L${x1+3} 19.5 Z" fill="${PAL[2]}" stroke="#5a4636" stroke-width="1.6" stroke-linejoin="round"/>
-    <rect x="${x1-11}" y="3.5" width="4" height="6" rx="1" fill="${PAL[2]}" stroke="#5a4636" stroke-width="1.3"/></g>
-    <rect x="${x0+4}" y="24" width="6" height="12" rx="3" fill="${PAL[1]}" stroke="#5a4636" stroke-width="1.3"/>
-    ${Array.from({length:wins},(_,i)=>{const wx=x0+14+i*((bw-18)/wins);return `<rect x="${wx}" y="23" width="5.5" height="5" rx="1.2" fill="#bfe6ff" stroke="#5a4636" stroke-width="1.2"/>`;}).join('')}
-    <circle cx="${x0+8.5}" cy="30.5" r=".8" fill="#5a4636"/>
-  </svg><b>${w}×${d}</b><small>${ping} 坪</small>`;
+  const PAL={3:{bg:'#e3f6ec',ac:'#2fa774',bd:'#bfe8d2',sh:'rgba(47,167,116,.35)',r1:'#ff8a6b',r2:'#e2604a'},
+             4:{bg:'#fff0df',ac:'#e0832f',bd:'#f6d6b3',sh:'rgba(224,131,47,.35)',r1:'#ff9e5e',r2:'#e0743a'},
+             5:{bg:'#eeeaff',ac:'#7a5df0',bd:'#d9d0ff',sh:'rgba(122,93,240,.35)',r1:'#7f9cff',r2:'#5c76e6'}}[D]||{bg:'#eef4ff',ac:'#3d7be0',bd:'#cfe0fb',sh:'rgba(61,123,224,.3)',r1:'#8fb0ff',r2:'#5f86e0'};
+  Object.entries(PAL).forEach(([k,v])=>b.style.setProperty('--'+k,v));
+  // 等角投影：長邊往右下、深邊往右上
+  const ux=[0.87,0.5], uy=[0.87,-0.5], len=7+L*3.3, dep=5+D*2.4, H=16, rH=7;
+  const P=(x,y,z)=>[ (x*ux[0]+y*uy[0]).toFixed(1), (x*ux[1]+y*uy[1]-z).toFixed(1) ];
+  const pts=a=>a.map(q=>P(...q).join(',')).join(' ');
+  const ox=0, oy=0, A=[0,0],B=[len,0],C=[len,dep],Dd=[0,dep], ov=1.6;
+  const front=pts([[0,0,0],[len,0,0],[len,0,H],[0,0,H]]);
+  const side =pts([[len,0,0],[len,dep,0],[len,dep,H],[len,dep/2,H+rH],[len,0,H]]);
+  const roofF=pts([[-ov,-ov,H-1],[len+ov,-ov,H-1],[len+ov,dep/2,H+rH],[-ov,dep/2,H+rH]]);
+  const roofB=pts([[-ov,dep/2,H+rH],[len+ov,dep/2,H+rH],[len+ov,dep+ov,H-1],[-ov,dep+ov,H-1]]);
+  const nW=Math.max(1,Math.round(L/2.5)), wins=Array.from({length:nW},(_,i)=>{const x=7+(i+0.5)*((len-9)/nW)-1.6;
+     return `<polygon points="${pts([[x,0,H*.45],[x+3.2,0,H*.45],[x+3.2,0,H*.8],[x,0,H*.8]])}" fill="#cfeaff" stroke="#5a4636" stroke-width=".7"/>`;}).join('');
+  const door=pts([[2.2,0,0],[5.4,0,0],[5.4,0,H*.72],[2.2,0,H*.72]]);
+  // 置中：用所有頂點算外框，房子塞滿卡片
+  const all=[[-ov,-ov,0],[len+ov,-ov,0],[len+ov,dep+ov,0],[-ov,dep+ov,0],[-ov,dep/2,H+rH],[len+ov,dep/2,H+rH],[-ov,-ov,H-1],[len+ov,dep+ov,H-1]].map(q=>P(...q).map(Number));
+  const bx0=Math.min(...all.map(q=>q[0])), bx1=Math.max(...all.map(q=>q[0])), by0=Math.min(...all.map(q=>q[1])), by1=Math.max(...all.map(q=>q[1]));
+  const vbW=Math.max(bx1-bx0, (by1-by0)*68/50)+6, vbH=vbW*50/68, cx=(bx0+bx1)/2, cy=(by0+by1)/2;
+  b.innerHTML=`<svg viewBox="${(cx-vbW/2).toFixed(1)} ${(cy-vbH/2).toFixed(1)} ${vbW.toFixed(1)} ${vbH.toFixed(1)}">
+    <ellipse cx="${(Number(P(len/2,dep/2,0)[0])+1).toFixed(1)}" cy="${(Number(P(len/2,dep/2,0)[1])+2).toFixed(1)}" rx="${(len*0.62).toFixed(1)}" ry="${(dep*0.5+2).toFixed(1)}" fill="rgba(60,40,20,.10)"/>
+    <polygon points="${front}" fill="#ffffff" stroke="#5a4636" stroke-width=".9" stroke-linejoin="round"/>
+    <polygon points="${side}" fill="#e9e4dc" stroke="#5a4636" stroke-width=".9" stroke-linejoin="round"/>
+    ${wins}<polygon points="${door}" fill="${PAL.ac}" stroke="#5a4636" stroke-width=".7"/>
+    <g class="rf"><polygon points="${roofB}" fill="${PAL.r2}" stroke="#5a4636" stroke-width=".9" stroke-linejoin="round"/>
+    <polygon points="${roofF}" fill="${PAL.r1}" stroke="#5a4636" stroke-width=".9" stroke-linejoin="round"/></g>
+  </svg><b>${w}<i>×</i>${d}</b><small>${ping} 坪</small>`;
   b.onclick=()=>{ addHouse(w*100,d*100); }; $('addChips').appendChild(b); });
 PRESETS.forEach(p=>{ const d=document.createElement('div'); d.className='case-item'; d.dataset.id=p.id;
   d.innerHTML=`<span style="flex:1">${p.name}</span><span class="t ${p.tag==='實單'?'':'est'}">${p.tag}</span>`;
@@ -816,8 +835,8 @@ function buildOpenings(){
 }
 function openInfo(k,edit){ const info=$('info'), o=S.openings[k], g=o&&openGeom(o); if(!g){ info.style.display='none'; return; }
   const box='width:72px;padding:6px;border:1px solid var(--line);border-radius:8px;font-size:16px;font-weight:700;text-align:center';
-  info.innerHTML=`<b>${OPEN[o.type].name}</b>　左邊離角 <input id="gapIn" type="number" inputmode="decimal" value="${g.lg}" style="${box}"> cm　右邊離角 <input id="gapInR" type="number" inputmode="decimal" value="${g.rg}" style="${box}"> cm`+
-    `<button class="x" id="infoX">✕</button><div id="gapSum" style="font-size:13px;margin-top:4px"></div><div class="gapHint" style="color:var(--sub);font-size:12px;margin-top:2px">從屋外看的左右，打哪邊都可以，另一邊自己算。拖曳會卡在整片庫板上；要特別尺寸（例如門邊30）就在這裡打公分數</div>`;
+  info.innerHTML=`<div class="ihead"><b>${OPEN[o.type].name}</b><button class="done" id="infoX">完成</button></div>左邊離角 <input id="gapIn" type="number" inputmode="decimal" value="${g.lg}" style="${box}"> cm　右邊離角 <input id="gapInR" type="number" inputmode="decimal" value="${g.rg}" style="${box}"> cm`+
+    `<div id="gapSum" style="font-size:13px;margin-top:4px"></div><div class="gapHint" style="color:var(--sub);font-size:12px;margin-top:2px">從屋外看的左右，打哪邊都可以，另一邊自己算。拖曳會卡在整片庫板上；要特別尺寸（例如門邊30）就在這裡打公分數</div>`;
   info.style.display='block';
   const inL=$('gapIn'), inR=$('gapInR'), tot=g.lg+g.rg;   // 左＋右＝牆長－門窗寬，固定
   const T=OPEN[o.type], WL=wallInfo(S.houses[o.h],o.wall).L, sum=()=>{ const g2=openGeom(o); $('gapSum').innerHTML=`左 <b>${g2.lg}</b> ＋ ${T.name}寬 <b>${T.w}</b>（${T.slots===1?'一片庫板':'兩片庫板'}）＋ 右 <b>${g2.rg}</b> ＝ 牆長 <b>${WL}</b>`; }; sum();
@@ -825,9 +844,10 @@ function openInfo(k,edit){ const info=$('info'), o=S.openings[k], g=o&&openGeom(
     setLeftGap(o, side==='L'?v:tot-v); const g2=openGeom(o);
     if(side==='L'||fin) inR.value=g2.rg; if(side==='R'||fin) inL.value=g2.lg; sum(); buildOpenings(); renderPlan(); };
   [['L',inL],['R',inR]].forEach(([sd,inp])=>{ inp.addEventListener('input',()=>set(sd,false)); inp.addEventListener('change',()=>set(sd,true));
-    inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ set(sd,true); inp.blur(); } }); });
+    inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ set(sd,true); inp.blur(); closeInfo(); } }); });
   if(edit){ inL.focus(); inL.select(); }
-  $('infoX').onclick=()=>{ selOpen=-1; info.style.display='none'; buildOpenings(); updTools(); renderPlan(); }; }
+  $('infoX').onclick=()=>{ [['L',inL],['R',inR]].forEach(([sd,inp])=>{ if(document.activeElement===inp) set(sd,true); }); closeInfo(); }; }
+function closeInfo(){ const info=$('info'); if(document.activeElement) document.activeElement.blur(); selOpen=-1; info.style.display='none'; buildOpenings(); updTools(); renderPlan(); }
 function build3D(refit){
   if(!renderer) init3D();
   root.clear(); meshesByKey=new Map(); pickables=[];
