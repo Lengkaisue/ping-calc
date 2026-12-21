@@ -583,35 +583,31 @@ function renderPlan(){
     c.fillStyle='#e8711c'; c.font=`700 ${13*dpr}px sans-serif`; c.fillText(t, 110*dpr, 66*dpr); }
   updTools();
 }
-// 平面圖：橫樑線＋每一間的橫樑淨空（料面對料面，不含料寬；師傅 12/16「線要對面」）
+// 平面圖：橫樑線＋每一間的橫樑放樣尺寸（照師傅新化施工圖「5／64／69×4」：頭尾切齊、量同一邊；雙斜中脊端先縮15）
 function drawPurlinDims(c,X,Y,dpr){
-  const P=R.members.filter(m=>m.kind==='purlin'); if(!P.length) return;
-  const fw=((C_SPEC[S.cType]||C_SPEC['100']).b);              // 橫樑料寬（翼板）
+  const P=R.members.filter(m=>m.kind==='purlin'), FS=(R.drawings.purlinFaces||[]).filter(F=>F.ticks); if(!P.length||!FS.length) return;
   c.save(); c.strokeStyle='rgba(90,100,110,.45)'; c.lineWidth=1*dpr;
   P.forEach(m=>{ c.beginPath(); c.moveTo(X(m.p0[0]),Y(m.p0[1])); c.lineTo(X(m.p1[0]),Y(m.p1[1])); c.stroke(); });
-  const d0=P[0], L=Math.hypot(d0.p1[0]-d0.p0[0],d0.p1[1]-d0.p0[1]), ux=(d0.p1[0]-d0.p0[0])/L, uy=(d0.p1[1]-d0.p0[1])/L, nx=-uy, ny=ux;
-  const U=(x,y)=>x*ux+y*uy, T=(x,y)=>x*nx+y*ny, face=m=>((m.label||'').match(/（(.)面）/)||[])[1]||'';
-  S.houses.forEach(h0=>{ const h=realBox(h0), cs=[[h.x,h.y],[h.x+h.w,h.y],[h.x,h.y+h.d],[h.x+h.w,h.y+h.d]];
-    const us=cs.map(([x,y])=>U(x,y)), ts=cs.map(([x,y])=>T(x,y)), u0=Math.min(...us), u1=Math.max(...us), t0=Math.min(...ts), t1=Math.max(...ts);
-    const rows=new Map();
-    P.forEach(m=>{ const a=U(m.p0[0],m.p0[1]), b=U(m.p1[0],m.p1[1]); if(Math.max(a,b)<u0+1||Math.min(a,b)>u1-1) return;
-      const t=Math.round(T(m.p0[0],m.p0[1])*10)/10; if(t<t0-120||t>t1+120) return; rows.set(t,face(m)); });
-    const tl=[...rows.keys()].sort((a,b)=>a-b); if(tl.length<2) return;
-    const uu=u0+Math.min(45,(u1-u0)*0.18);                    // 尺寸線放在房子裡靠邊
-    const pt=(u,t)=>[X(u*ux+t*nx),Y(u*uy+t*ny)];
-    c.strokeStyle='#c43c2c'; c.fillStyle='#c43c2c'; c.lineWidth=1.2*dpr; c.font=`700 ${10.5*dpr}px sans-serif`; c.textAlign='center'; c.textBaseline='middle';
-    for(let i=0;i<tl.length-1;i++){ if(rows.get(tl[i])!==rows.get(tl[i+1])) continue;   // 跨中脊那段不標
-      const a=tl[i]+fw/2, b=tl[i+1]-fw/2, g=Math.round((b-a)*2)/2;
-      const A=pt(uu,a), B=pt(uu,b); c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke();
-      [A,B].forEach(Q=>{ const k=4*dpr; c.beginPath(); c.moveTo(Q[0]-ux*k,Q[1]+uy*k); c.lineTo(Q[0]+ux*k,Q[1]-uy*k); c.stroke(); });
-      const M=pt(uu+16*dpr/pv.sc,(a+b)/2);
-      const txt=String(g), tw=c.measureText(txt).width, seg=Math.hypot(B[0]-A[0],B[1]-A[1]), along=Math.abs(nx)>Math.abs(ny);
-      if(along && tw+4*dpr>seg && i%2) continue;             // 橫著擠不下就隔一個標
-      c.fillStyle='rgba(255,255,255,.85)'; c.fillRect(M[0]-tw/2-2*dpr,M[1]-7*dpr,tw+4*dpr,14*dpr); c.fillStyle='#c43c2c'; c.fillText(txt,M[0],M[1]);
-    }
+  const f=R.frame, pt=(a,b)=>{ const q=f.toP(a,b); return [X(q[0]),Y(q[1])]; }, px=dpr/pv.sc;   // px＝螢幕1點是幾公分
+  S.houses.forEach(h0=>{ const h=realBox(h0), L=[[h.x,h.y],[h.x+h.w,h.y],[h.x,h.y+h.d],[h.x+h.w,h.y+h.d]].map(([x,y])=>f.toL(x,y));
+    const a0=Math.min(...L.map(v=>v[0])), a1=Math.max(...L.map(v=>v[0])), b0=Math.min(...L.map(v=>v[1])), b1=Math.max(...L.map(v=>v[1]));
+    const aa=a0+Math.min(45,(a1-a0)*0.18);
+    c.strokeStyle='#c43c2c'; c.fillStyle='#c43c2c'; c.lineWidth=1.2*dpr; c.font=`700 ${10.5*dpr}px sans-serif`; c.textBaseline='middle';
+    FS.forEach(F=>{ const T=F.ticks; if(Math.max(...T)<b0-130||Math.min(...T)>b1+130) return;
+      const A=pt(aa,T[0]), B=pt(aa,T[T.length-1]); c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke();
+      T.forEach(b=>{ const p=pt(aa-5*px,b), q=pt(aa+5*px,b); c.beginPath(); c.moveTo(p[0],p[1]); c.lineTo(q[0],q[1]); c.stroke(); });
+      const seg=T.slice(1).map((v,i)=>({g:Math.round(Math.abs(v-T[i])*10)/10,m:(v+T[i])/2,b0:T[i],b1:v}));
+      const lab=(txt,b,left)=>{ const M=pt(left?aa-8*px:aa+8*px,b), tw=c.measureText(txt).width; c.textAlign=left?'right':'left'; const x0=left?M[0]-tw:M[0];
+        c.fillStyle='rgba(255,255,255,.85)'; c.fillRect(x0-2*dpr,M[1]-7*dpr,tw+4*dpr,14*dpr); c.fillStyle='#c43c2c'; c.fillText(txt,M[0],M[1]); };
+      const sm=seg.filter(x=>x.g<20), big=seg.filter(x=>x.g>=20);
+      big.forEach(x=>lab(String(x.g),x.m,false));
+      if(sm.length){ const txt=sm.map(x=>x.g).join('＋');
+        if(F.from==='中脊'){ if(FS.indexOf(F)===FS.findIndex(G=>G.from==='中脊')) lab((FS.length>1?'兩邊各 ':'')+txt,T[0],true); }
+        else lab(txt,(sm[0].b0+sm[sm.length-1].b1)/2,true); }
+    });
   });
   c.fillStyle='#c43c2c'; c.font=`700 ${11*dpr}px sans-serif`; c.textAlign='right'; c.textBaseline='alphabetic';
-  c.fillText('紅字＝橫樑淨空（料面對料面，不含料寬）', pc.width-12*dpr, pc.height-40*dpr);
+  c.fillText('紅字＝橫樑放樣，量同一邊（5＝料寬）', pc.width-12*dpr, pc.height-40*dpr);
   c.restore();
 }
 let drag=null;

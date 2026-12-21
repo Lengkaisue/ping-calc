@@ -194,16 +194,12 @@ export function computeRoof(input) {
     it.qty += qty; if (note) it.note = note; items.set(k, it);
     return k;
   };
-  // 橫樑料單備註：寫淨空（料面對料面，不含料寬；師傅 12/16「線要對面」）
+  // 橫樑料單備註：照師傅給過的量法（新化施工圖「5／64／69×4」、左鎮單「間距64」）＝頭尾切齊、中間每 sp 一支、量同一邊
   const FW = (C_SPEC[s.cType] || C_SPEC['100']).b;
-  const gapNote = (bs, keys, face) => {
-    const so = bs.slice().sort((x, y) => x - y), g = so.slice(1).map((v, i) => r1(v - so[i] - FW));
-    const cnt = new Map(); g.forEach((v) => cnt.set(v, (cnt.get(v) || 0) + 1));
-    const main = [...cnt.entries()].sort((x, y) => y[1] - x[1])[0][0];
-    const odd = [...new Set(g.filter((v) => v !== main))];
-    const txt = `${face ? face + '面' : ''}淨空 ${main}${odd.length ? '（頭尾 ' + odd.join('／') + '）' : ''}`;
+  const spNote = (sp, keys, face, gable) => {
+    const txt = `${face ? face + '面' : ''}間距 ${r1(sp)}（量同一邊${gable ? '，中脊端內縮15' : ''}）`;
     [...new Set(keys)].forEach((k) => { const it = items.get(k); if (!it) return; it.note = it.note && !it.note.includes(txt) ? it.note + '；' + txt : txt;
-      it.note = it.note.replace(/^.面淨空 (\S+)；.面淨空 \1$/, '兩面淨空 $1'); });
+      it.note = it.note.replace(/^.面間距 (\S+)（([^）]*)）；.面間距 \1（\2）$/, '兩面間距 $1（$2）'); });
   };
   const W = s.wallTop;
   const mem = (m) => { out.members.push(m); };
@@ -268,10 +264,10 @@ export function computeRoof(input) {
     // 橫樑：從高點切齊起排，間距不超過 pmax（照 v2 已驗證公式）
     const longest = rafterInfo.reduce((m, r) => (r.rail > m.rail ? r : m), rafterInfo[0]);
     const Bs = longest.sb, run = longest.rail;
-    const n = Math.max(2, Math.ceil(run / s.pmax) + 1), sp = (run - FW) / (n - 1);   // 頭尾切齊、中間平均分（師傅 12/22：頭尾那格不能比較小）
+    const n = Math.max(2, Math.ceil(run / s.pmax) + 1), sp = run / (n - 1);   // v2 已驗證：間距＝斜樑長÷(支數−1)，量同一邊
     const rows = [], pKeys = [];
     for (let k = 0; k < n; k++) {
-      const b = Bs + FW / 2 + sp * k;                            // 第一支切齊斜樑頭、最後一支切齊斜樑尾，每格一樣
+      const b = Bs + (k < n - 1 ? sp * k + FW / 2 : run - FW / 2);   // 第一支切齊斜樑頭、每 sp 一支（量同一邊）、最後一支切齊斜樑尾
       // 這一排經過哪些房子（出簷範圍也算）
       const cov = R.filter((r) => b >= r.b0 - f.ovB0 - TOL && b <= r.b1 + f.ovB1 + TOL);
       const segs = uniqSorted(cov.flatMap((r) => [r.a0])).map(() => null);
@@ -291,8 +287,9 @@ export function computeRoof(input) {
       rows.push(b);
       void segs;
     }
-    out.drawings.purlinFaces.push({ name: '屋頂', rail: run, n, sp: r1(sp), first: '頭尾兩支切齊斜樑頭尾', from: '高點' });
-    if (rows.length > 1) gapNote(rows, pKeys, '');
+    out.drawings.purlinFaces.push({ name: '屋頂', rail: run, n, sp: r1(sp), first: '頭尾兩支切齊斜樑頭尾', from: '高點',
+      ticks: [Bs, Bs + FW, ...Array.from({ length: n - 1 }, (_, k) => Bs + sp * (k + 1))] });
+    spNote(sp, pKeys, '', false);
     out.notes.push(`橫樑 ${n} 排，間距 ${r1(sp)}（不超過 ${s.pmax}），高點第一支切齊斜樑頭`);
     out.notes.push('包角、中脊、水槽叫的長度比屋頂多的那段是兩支搭接重疊用，不是伸出屋體。');
 
@@ -383,10 +380,10 @@ export function computeRoof(input) {
       }
       // 橫樑：配置長＝斜樑長−15（首支從中脊端內縮15）
       const run = rail - 15;
-      const n = Math.max(2, Math.ceil(run / s.pmax) + 1), sp = (rail - FW / 2 - 15) / (n - 1);   // 中脊端內縮15、尾端切齊，中間平均分
+      const n = Math.max(2, Math.ceil(run / s.pmax) + 1), sp = run / (n - 1);   // v2 已驗證：間距＝(斜樑長−15)÷(支數−1)
       const gB = [], gK = [];
       for (let k = 0; k < n; k++) {
-        const d = 15 + sp * k;                                   // 從中脊端內縮15起，每 sp 一支
+        const d = k < n - 1 ? 15 + sp * k + FW / 2 : rail - FW / 2;   // 中脊端內縮15起、每 sp 一支（量同一邊）、最後一支切齊斜樑尾
         const b = bmid + F.dirb * d;
         gB.push(b);
         splitOnLines(A0, A1, lines, s.rules.cMaxPiece).forEach(([p0, p1]) => {
@@ -396,8 +393,9 @@ export function computeRoof(input) {
           mem({ kind: 'purlin', key: kk, label: `橫樑 ${len}（${F.name}面）`, b, a0: p0, a1: p1, p0: P3(p0, b, z), p1: P3(p1, b, z) });
         });
       }
-      out.drawings.purlinFaces.push({ name: `${F.name}面`, rail, n, sp: r1(sp), first: '中脊端內縮15', from: '中脊' });
-      if (gB.length > 1) gapNote(gB, gK, F.name);
+      out.drawings.purlinFaces.push({ name: `${F.name}面`, rail, n, sp: r1(sp), first: '中脊端內縮15', from: '中脊',
+        ticks: [bmid, bmid + F.dirb * 15, bmid + F.dirb * (15 + FW), ...Array.from({ length: n - 1 }, (_, k) => bmid + F.dirb * (15 + sp * (k + 1)))] });
+      spNote(sp, gK, F.name, true);
       out.notes.push(`${F.name}面橫樑 ${n} 排，間距 ${r1(sp)}（不超過 ${s.pmax}），沿斜樑量同一邊`);
       // 浪板
       const nsh = Math.ceil(pp / pw - 1e-9); sheets += nsh;
