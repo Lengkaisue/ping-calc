@@ -41,7 +41,7 @@ export const DEFAULTS = {
     purlinCut: 0,          // 每段橫樑再扣（玉井 596/446＝600/450 各扣4）
     screws: null,          // {panel, c, nail} 包數直接照單；null＝照規則算
     extras: [],            // 這案固定要叫的其他料 [分類, 品名, 長, 數量, 說明]
-    fascia: ['F', 'B', 'L', 'R'], // 屋頂要封邊的邊（裝潢板）：'L'左 'R'右 'F'前 'B'後（永安：前後右）；預設四邊都封，畫面上可關
+    fascia: [], // 屋頂要封邊的邊（裝潢板）：'L'左 'R'右 'F'前 'B'後（永安：前後右）；預設不封（師傅 12/22：本來就是），畫面上按開
     midPost: 'auto',       // 斜樑中間加單C支撐（後壁楊嘉雯做法）。'auto'＝斜樑≥midPostMin 才加（師傅 12/03：5米以上就要有）；true 一律加；false 不加
     midPostMin: 500,
   },
@@ -382,6 +382,7 @@ export function computeRoof(input) {
         });
       }
       out.drawings.purlinFaces.push({ name: `${F.name}面`, rail, n, sp: r1(sp), first: '中脊端內縮15', from: '中脊' });
+      out.notes.push(`${F.name}面橫樑 ${n} 排，間距 ${r1(sp)}（不超過 ${s.pmax}），沿斜樑量同一邊`);
       // 浪板
       const nsh = Math.ceil(pp / pw - 1e-9); sheets += nsh;
       for (let k = 0; k < nsh; k++) {

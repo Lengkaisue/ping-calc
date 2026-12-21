@@ -280,7 +280,7 @@ header .case{color:var(--sub);opacity:1}
         <div class="row"><label>低點水槽</label><select id="inGutter"><option value="">不要</option><option value="一般">白鐵一般水槽</option><option value="藝術">白鐵藝術水槽</option></select></div>
         <details>
           <summary>細部規則（每案可能不同）</summary>
-          <div class="row"><label>橫樑間距</label><input id="inPmax" inputmode="decimal"><span class="hint">上限</span></div>
+          <div class="row"><label>橫樑間距</label><input id="inPmax" inputmode="decimal"><span class="hint" id="pmaxHint">上限</span></div>
           <div class="row"><label>左右包角</label><input id="inSide" inputmode="numeric"><span class="hint">板長＋</span></div>
           <div class="row"><label>橫樑一支</label><input id="inCmax" inputmode="numeric"><span class="hint">超過就斷</span></div>
           <div class="row"><label>水槽架備用</label><input id="inSpare" inputmode="numeric"></div>
@@ -478,9 +478,12 @@ function renderStats(){
   const trims=sum(i=>i.cat==='包角'?i.qty:0);
   const cBars=sum(i=>i.cat==='C型鋼'?i.qty:0);
   box.innerHTML=[['C 型鋼',`${cLen.toFixed(1)}<small>米／${cBars}支</small>`],['浪板',`${sheets}<small>片</small>`],
-    ['屋頂板面積',`${area.toFixed(1)}<small>m²（${(area/3.3058).toFixed(1)}坪）</small>`],['包角',`${trims}<small>支</small>`]]
-    .map(([a,b])=>`<div class="stat"><span>${a}</span><b>${b}</b></div>`).join('');
+    ['屋頂板面積',`${area.toFixed(1)}<small>m²（${(area/3.3058).toFixed(1)}坪）</small>`],['包角',`${trims}<small>支</small>`],
+    ['橫樑間距',(()=>{ const pf=R.drawings.purlinFaces||[], g=new Map(); pf.forEach(F=>{ const k=F.sp; g.set(k,(g.get(k)||[]).concat(F)); });
+      return [...g.entries()].map(([sp,fs])=>`${sp}<small>（${pf.length>1?(fs.length===pf.length?'兩面都是、':fs.map(F=>F.name).join('')+' '):''}${fs.map(F=>F.n).join('＋')} 排）</small>`).join('　'); })()]]
+    .map(([a,b],i,arr)=>`<div class="stat"${i===arr.length-1&&arr.length%2?' style="grid-column:1/-1"':''}><span>${a}</span><b>${b}</b></div>`).join('');
   $('statSub').textContent=`${O.length} 項料`;
+  const pf=R.drawings.purlinFaces||[]; $('pmaxHint').textContent=pf.length?`上限，實際 ${[...new Set(pf.map(F=>F.sp))].join('／')}`:'上限';
 }
 function renderOrder(){
   const box=$('orderBox'), p=PRESETS.find(x=>x.id===presetId);
