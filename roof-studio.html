@@ -11,7 +11,7 @@
   --stage:#dfe5ea; --chip:#f3f5f7;
 }
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--bg);color:var(--ink);
   font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit}
 .app{display:grid;grid-template-rows:auto 1fr;height:100dvh}
@@ -25,7 +25,7 @@ header a{color:#fff;opacity:.6;text-decoration:none;font-size:13px}
 .view{position:absolute;inset:0}
 #v3d canvas{display:block;touch-action:none}
 #vplan canvas{display:block;touch-action:none;width:100%;height:100%}
-#vdraw{overflow:auto;background:#f7f8f9;padding:64px 14px 24px}
+#vdraw{overflow:auto;overscroll-behavior:contain;background:#f7f8f9;padding:64px 14px 24px}
 
 .tbar{position:absolute;top:10px;left:10px;right:10px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:6px;pointer-events:none}
 .tbar>*{pointer-events:auto}
@@ -52,7 +52,7 @@ header a{color:#fff;opacity:.6;text-decoration:none;font-size:13px}
 .planhint{position:absolute;left:0;right:0;bottom:84px;text-align:center;font-size:12px;color:var(--sub);pointer-events:none}
 
 /* 右側面板 */
-.panel{background:var(--bg);overflow:auto;min-height:0;border-left:1px solid var(--line)}
+.panel{background:var(--bg);overflow:auto;overscroll-behavior:contain;min-height:0;border-left:1px solid var(--line)}
 .ptabs{position:sticky;top:0;z-index:3;display:flex;background:var(--bg);padding:10px 12px 6px;gap:6px}
 .ptabs button{flex:1;border:0;padding:10px;border-radius:10px;background:var(--chip);font-weight:700;color:var(--sub);cursor:pointer}
 .ptabs button.on{background:var(--ink);color:#fff}
@@ -171,7 +171,7 @@ header .case{color:var(--sub);opacity:1}
 .lpanel{display:none}
 @media(min-width:1200px){
   .body{grid-template-columns:300px minmax(0,1fr) 340px}
-  .lpanel{display:block;overflow:auto;min-height:0;border-right:1px solid var(--line)}
+  .lpanel{display:block;overflow:auto;overscroll-behavior:contain;min-height:0;border-right:1px solid var(--line)}
   .panel .ptabs{display:none}
   .panel #pSet{display:none!important}
   .panel #pOrder{display:block!important}
