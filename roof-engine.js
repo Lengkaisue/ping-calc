@@ -425,7 +425,9 @@ export function computeRoof(input) {
       const gt = s.rules.gutter === true ? '藝術' : s.rules.gutter;
       faces.forEach((F) => {
         const { k, each } = piecesOf(pp + (s.rules.gGutterAdd || 0), 630);
-        add('水槽', `白鐵${gt}水槽`, each, k, `${F.name}面低點`);
+        const gk = add('水槽', `白鐵${gt}水槽`, each, k, `${F.name}面低點`);
+        const bE = bmid + F.dirb * F.flat, zE = Wb + ridgeH - sl * F.flat + 20;     // 浪板簷口那條線（立體圖用）
+        mem({ kind: 'gutter', key: gk, label: `${F.name}面水槽 ${each}×${k}`, pcs: { k, each }, seg: { p: [A0, bE], q: [A1, bE] }, plane: { sl: 0, bLow: bE, W: zE, lift: 0 } });
       });
       add('水槽', '水槽封蓋', null, faces.length, '一條水槽一組（左右兩頭）');
       if (s.rules.gutterRacks != null) add('水槽', '水槽架', null, s.rules.gutterRacks, '照這案實單');
