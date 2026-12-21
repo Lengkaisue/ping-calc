@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>鐵樓梯計算器</title>
+<style>
+:root{--bg:#0d1115;--card:#171d24;--line:#2a323b;--ink:#e9eef3;--sub:#8e99a5;--acc:#ff8a2b;--ok:#86e3ac;--bad:#ffa094}
+*{box-sizing:border-box}
+html{background:#0d1115}
+html,body{margin:0;min-height:100%;background:radial-gradient(120% 60% at 100% 0,#1d2630 0,#11161b 55%,#0d1115 100%) no-repeat #0d1115;color:var(--ink);
+  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:linear-gradient(90deg,#0d1115,#1a222a);border-bottom:1px solid #262e37;position:sticky;top:0;z-index:5}
+header h1{font-size:17px;margin:0;white-space:nowrap}
+header h1::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:2px;background:linear-gradient(135deg,#ffb15c,#e8611c);box-shadow:0 0 10px #ff8a2b}
+header a{margin-left:auto;color:#fff;text-decoration:none;font-size:13px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.08)}
+main{max-width:980px;margin:0 auto;padding:12px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+main>*{min-width:0}
+@media(min-width:900px){ main{grid-template-columns:360px minmax(0,1fr);align-items:start} }
+.sec{background:linear-gradient(160deg,#1a2129,#141a20);border:1px solid #252d36;border-radius:16px;padding:14px 16px;box-shadow:0 8px 22px rgba(0,0,0,.35)}
+.sec h3{margin:0 0 10px;font-size:13px;color:#ffa15a;letter-spacing:3px;display:flex;align-items:center;gap:8px}
+.sec h3::before{content:"";width:4px;height:14px;border-radius:2px;background:linear-gradient(#ffb15c,#e8611c)}
+.row{display:flex;align-items:center;gap:10px;margin:10px 0}
+.row label{width:104px;font-size:14px;color:#9aa6b2;flex:none;line-height:1.3}
+.row label small{display:block;font-size:11px;color:#6f7a86}
+.row input{flex:1;min-width:0;padding:10px;border:1px solid var(--line);border-radius:10px;background:#0d1216;color:#f3f6f9;font-size:17px;font-weight:700;text-align:center}
+.row input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(255,138,43,.2)}
+.stepper{display:flex;flex:1;min-width:0}
+.stepper button{width:44px;border:1px solid var(--line);background:#1b2229;color:#fff;font-size:20px;cursor:pointer}
+.stepper button:first-child{border-radius:10px 0 0 10px}.stepper button:last-child{border-radius:0 10px 10px 0}
+.stepper input{border-radius:0;border-left:0;border-right:0;width:0}
+.big{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpi{background:#0f1418;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.kpi b{display:block;font-size:22px;color:#fff}
+.kpi span{font-size:12px;color:var(--sub)}
+.kpi.warn b{color:var(--bad)} .kpi.good b{color:var(--ok)}
+.msg{font-size:13px;line-height:1.7;color:#c9d2dc;margin-top:10px}
+.msg .w{color:var(--bad)} .msg .g{color:var(--ok)}
+svg{width:100%;height:auto;display:block;background:#0f1418;border-radius:12px;border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td{padding:10px 6px;border-bottom:1px solid #222a32;vertical-align:top}
+td.q{color:var(--acc);font-weight:800;text-align:right;white-space:nowrap}
+td small{display:block;color:var(--sub);font-size:12px;margin-top:2px}
+.btn{display:block;width:100%;margin-top:12px;padding:13px;border:0;border-radius:12px;background:linear-gradient(135deg,#ff9a3c,#e8611c);color:#fff;font-size:16px;font-weight:800;cursor:pointer;box-shadow:0 6px 18px rgba(232,113,28,.35)}
+.btn.ghost{background:#1b2229;border:1px solid var(--line);box-shadow:none}
+.hint{font-size:12px;color:#7d8894;line-height:1.6;margin-top:6px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#e8611c;color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header><h1>鐵樓梯計算器</h1><a href="roof-studio.html">← 屋頂設計台</a></header>
+<main>
+  <div>
+    <div class="sec">
+      <h3>現場尺寸（cm）</h3>
+      <div class="row"><label>總高<small>地面到樓板面</small></label><input id="H" inputmode="decimal"></div>
+      <div class="row"><label>總長<small>樓梯佔地水平長</small></label><input id="L" inputmode="decimal"></div>
+      <div class="row"><label>踏板寬<small>左右寬</small></label><input id="W" inputmode="decimal"></div>
+      <div class="row"><label>階數</label><div class="stepper"><button data-d="-1">－</button><input id="N" inputmode="numeric"><button data-d="1">＋</button></div></div>
+      <div class="hint" id="nHint"></div>
+    </div>
+    <div class="sec" style="margin-top:12px">
+      <h3>做法</h3>
+      <div class="row"><label>踏板前凸</label><input id="nose" inputmode="decimal"></div>
+      <div class="row"><label>斜樑進位到<small>叫料長度</small></label><input id="round" inputmode="numeric"></div>
+      <div class="hint">花紋板折法照德求那張：後 30 斜折｜平（級深＋前凸）｜前下折 40｜回折 20（mm）。斜樑 150 型 C 鋼 2.3 兩支。</div>
+    </div>
+  </div>
+  <div style="display:grid;gap:12px">
+    <div class="sec">
+      <h3>結果</h3>
+      <div class="big">
+        <div class="kpi" id="kR"><b id="oR"></b><span>級高 cm</span></div>
+        <div class="kpi" id="kT"><b id="oT"></b><span>級深 cm</span></div>
+        <div class="kpi"><b id="oA"></b><span>斜度</span></div>
+      </div>
+      <div class="msg" id="msg"></div>
+    </div>
+    <div class="sec"><h3>側面圖</h3><svg id="svg"></svg></div>
+    <div class="sec">
+      <h3>叫料單</h3>
+      <table id="tbl"></table>
+      <button class="btn" id="copy">複製叫料單（貼 LINE）</button>
+      <button class="btn ghost" id="share">分享這個樓梯</button>
+    </div>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+// 師傅 12/21：「你現在不能手搓一個嗎?」——室內鐵樓梯計算器
+// 算法照師傅實單：kai_stair.rb（總長260、總高278.5、13階、踏板寬87、前凸3）＋德求叫料單 2026-05-06
+//（花紋板 寬870×13、折 後30斜｜平230｜前下折40｜回折20；150型C鋼2.3 400×2）
+// 踏板片數＝階數（照那兩份：13階叫13片）。斜樑叫料＝斜長往上進位到 50（380.9→400 對得上那張單；進位單位可改）。
+const $=id=>document.getElementById(id);
+const DEF={H:278.5,L:260,W:87,N:13,nose:3,round:50};
+let S=Object.assign({},DEF);
+try{ const h=location.hash.slice(1); if(h) h.split('&').forEach(kv=>{const [k,v]=kv.split('='); if(k in DEF && !isNaN(+v)) S[k]=+v;}); }catch(e){}
+const f1=x=>(Math.round(x*10)/10).toFixed(1);
+function suggestN(H){ return Math.max(2,Math.round(H/20)); }
+function calc(){
+  const R=S.H/S.N, T=S.L/S.N, slope=Math.hypot(S.H,S.L), deg=Math.atan2(S.H,S.L)*180/Math.PI;
+  const order=Math.ceil(slope/S.round)*S.round;
+  const flat=Math.round((T+S.nose)*10); // mm
+  const unfold=30+flat+40+20;
+  return {R,T,slope,deg,order,flat,unfold,step:2*R+T};
+}
+function render(){
+  ['H','L','W','N','nose','round'].forEach(k=>{ if(document.activeElement!==$(k)) $(k).value=S[k]; });
+  const c=calc();
+  $('oR').textContent=f1(c.R); $('oT').textContent=f1(c.T); $('oA').textContent=c.deg.toFixed(1)+'°';
+  $('kR').className='kpi '+(c.R>21?'warn':'good'); $('kT').className='kpi '+(c.T<20?'warn':'good');
+  $('nHint').textContent=`總高 ${S.H} 每階抓 20 左右 → 建議 ${suggestN(S.H)} 階（可以自己加減）`;
+  const m=[];
+  if(c.R>21) m.push(`<span class="w">級高 ${f1(c.R)} 偏高，爬起來會累，可以加一階。</span>`);
+  if(c.T<20) m.push(`<span class="w">級深 ${f1(c.T)} 偏淺，腳踩不滿，總長要拉長或減一階。</span>`);
+  m.push(`好走參考：2×級高＋級深＝<b>${f1(c.step)}</b>（60～65 最好走，${c.step>=58&&c.step<=66?'<span class="g">OK</span>':'<span class="w">偏離</span>'}）`);
+  $('msg').innerHTML=m.join('<br>');
+  drawSVG(c); table(c);
+  history.replaceState(null,'','#'+Object.keys(DEF).map(k=>k+'='+S[k]).join('&'));
+}
+function lines(c){
+  return [
+    ['150型 C型鋼 2.3mm（斜樑）', `${c.order} × 2 支`, `斜長 ${f1(c.slope)}，進位到 ${S.round}`],
+    ['花紋板踏板', `寬 ${Math.round(S.W*10)} × ${S.N} 片`, `折：後30斜｜平${c.flat}｜前下折40｜回折20（mm），展開 ${c.unfold}`],
+  ];
+}
+function table(c){
+  $('tbl').innerHTML=lines(c).map(([a,b,s])=>`<tr><td>${a}<small>${s}</small></td><td class="q">${b}</td></tr>`).join('')+
+   `<tr><td colspan="2" style="color:#7d8894;font-size:12px;border:0">欄杆、扶手、固定座沒有算進來。</td></tr>`;
+}
+function drawSVG(c){
+  const W=760,Hh=440,pad=60, sc=Math.min((W-2*pad)/S.L,(Hh-2*pad)/S.H);
+  const X=x=>pad+x*sc, Y=z=>Hh-pad-z*sc;
+  let g='';
+  // 地面、樓板
+  g+=`<line x1="0" y1="${Y(0)}" x2="${W}" y2="${Y(0)}" stroke="#3a444f" stroke-width="2"/>`;
+  g+=`<line x1="${X(S.L)}" y1="${Y(S.H)}" x2="${W}" y2="${Y(S.H)}" stroke="#3a444f" stroke-width="4"/>`;
+  // 斜樑（C鋼 15 高）：上緣通過每階踏板前緣，踏板夾在兩支斜樑中間，側面看是一條斜帶蓋住踏板兩端
+  const a=Math.atan2(S.H,S.L), vt=15/Math.cos(a);           // 垂直方向的帶寬
+  const top=x=>x*S.H/S.L+c.R, bot=x=>top(x)-vt;
+  const xa=Math.max(0,(0-bot(0))>0?((vt-c.R)*S.L/S.H):0), xb=S.L;
+  const pts=[[0,Math.min(top(0),S.H)],[xb,S.H],[xb,Math.max(0,bot(xb))],[xa,Math.max(0,bot(xa))],[0,0]].map(([x,z])=>X(x)+','+Y(z)).join(' ');
+  // 踏板：第 i 片在高 (i+1)*級高，從 i*級深 到 (i+1)*級深（照實單：踏板片數＝階數）
+  for(let i=0;i<S.N;i++){
+    const x0=X(i*c.T-S.nose), x1=X((i+1)*c.T), y=Y((i+1)*c.R);
+    g+=`<rect x="${x0}" y="${y}" width="${x1-x0}" height="4" fill="#e9eef3"/>`;
+  }
+  g+=`<polygon points="${pts}" fill="rgba(255,138,43,.22)" stroke="#ff8a2b" stroke-width="1.5"/>`;
+  // 尺寸
+  const dim=(x1,y1,x2,y2,txt,dx,dy)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#86e3ac" stroke-width="1"/><text x="${(x1+x2)/2+dx}" y="${(y1+y2)/2+dy}" fill="#86e3ac" font-size="15" text-anchor="middle">${txt}</text>`;
+  g+=dim(X(0),Y(0)+28,X(S.L),Y(0)+28,`總長 ${S.L}`,0,18);
+  g+=dim(X(S.L)+40,Y(0),X(S.L)+40,Y(S.H),`總高 ${S.H}`,34,0);
+  g+=`<text x="${X(S.L*0.5)}" y="${Y(S.H*0.5)+34}" fill="#ffa15a" font-size="14" transform="rotate(${-c.deg} ${X(S.L*0.5)} ${Y(S.H*0.5)+34})">C鋼斜長 ${f1(c.slope)}</text>`;
+  g+=`<text x="${X(c.T*0.5)}" y="${Y(c.R)-10}" fill="#c9d2dc" font-size="13" text-anchor="middle">${f1(c.T)}</text>`;
+  $('svg').setAttribute('viewBox',`0 0 ${W} ${Hh}`); $('svg').innerHTML=g;
+}
+['H','L','W','N','nose','round'].forEach(k=>$(k).addEventListener('input',()=>{ const v=parseFloat($(k).value); if(!isNaN(v)&&v>0){ S[k]=k==='N'?Math.max(2,Math.round(v)):v; render(); } }));
+document.querySelectorAll('.stepper button').forEach(b=>b.onclick=()=>{ S.N=Math.max(2,S.N+ +b.dataset.d); render(); });
+function toast(t){ const e=$('toast'); e.textContent=t; e.classList.add('on'); setTimeout(()=>e.classList.remove('on'),1600); }
+$('copy').onclick=async()=>{ const c=calc();
+  const txt=['=== 鐵樓梯叫料單 ===',`總高${S.H} 總長${S.L} 踏板寬${S.W}｜${S.N}階 級高${f1(c.R)} 級深${f1(c.T)}`,...lines(c).map(([a,b,s])=>`${a}：${b}（${s}）`)].join('\n');
+  try{ await navigator.clipboard.writeText(txt); toast('已複製，可以貼 LINE'); }catch(e){ prompt('複製這段',txt); } };
+$('share').onclick=async()=>{ const url=location.href;
+  try{ if(navigator.share){ await navigator.share({title:'鐵樓梯',url}); return; } await navigator.clipboard.writeText(url); toast('已複製連結'); }catch(e){ if(e&&e.name!=='AbortError') prompt('複製這個連結',url); } };
+render();
+window.__stair={get S(){return S;},calc};
+</script>
+</body>
+</html>
