@@ -174,6 +174,16 @@ header .case{color:var(--sub);opacity:1}
   .panel #pSet{display:none!important}
   .panel #pOrder{display:block!important}
 }
+/* 房子尺寸卡片 */
+.htiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.htile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 4px 8px;border:1px solid var(--line);border-radius:10px;background:linear-gradient(180deg,#fff,#f7f9fc);cursor:pointer;transition:all .15s}
+.htile svg{width:46px;height:28px;margin-bottom:2px}
+.htile svg rect{fill:#e9f1ff;stroke:#2f6fde;stroke-width:1.2}
+.htile svg line{stroke:#9dbcf3;stroke-width:.6}
+.htile b{font-size:14px;font-weight:800;letter-spacing:.5px}
+.htile small{font-size:10.5px;color:#8a95a1}
+.htile:hover{border-color:#9dbcf3;box-shadow:0 6px 16px rgba(47,111,222,.12);transform:translateY(-1px)}
+.htile:active{transform:none;background:#e9f1ff}
 /* 其他計算器選單 */
 .tmenu{position:relative}
 .tmenu summary{list-style:none;cursor:pointer;font-size:12.5px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);white-space:nowrap}
@@ -229,7 +239,7 @@ header .case{color:var(--sub);opacity:1}
     <div id="pSet">
       <div class="sec">
         <h3>房子</h3>
-        <div class="chips" id="addChips"></div>
+        <div class="htiles" id="addChips"></div>
         <div class="row"><label>前面在<br><small style="font-size:11px">（看平面圖）</small></label><div class="segs" id="faceSeg">
           <button data-face="bottom">下方</button><button data-face="top">上方</button><button data-face="left">左邊</button><button data-face="right">右邊</button></div></div>
         <div class="hint">點規格＝加一間（接在最右邊）。到「平面」拖來拖去排位置，點選後可以轉向、刪除、加門窗（平面或立體都可以用手指拖門窗，一次跳一片庫板；點一下門窗可以打公分數；只看外觀，不影響料單）。左邊圖上的「清空」＝全部清掉。</div>
@@ -245,7 +255,7 @@ header .case{color:var(--sub);opacity:1}
         <div class="hint" id="srHint"></div>
       </div>
       <div class="sec">
-        <h3>出簷（cm）</h3>
+        <h3>出簷（cm）<small style="font-weight:400;color:#8a94a0;margin-left:6px">從標稱長度算起（3米實301、6米實596）</small></h3>
         <div class="cross">
           <div></div><div><div class="lbl">後</div><input id="ovB" inputmode="numeric"></div><div></div>
           <div><div class="lbl">左</div><input id="ovL" inputmode="numeric"></div>
@@ -374,7 +384,13 @@ $('inTmat').onchange=()=>{S.trimMat=$('inTmat').value; update();};
 $('inGutter').onchange=()=>{S.rules.gutter=$('inGutter').value||false; update();};
 Object.keys(COLORS).forEach(c=>{ const b=document.createElement('button'); b.dataset.c=c; b.title=c; b.style.background=COLORS[c];
   b.onclick=()=>{ S.panel.color=c; syncForm(); update(); }; $('colorSw').appendChild(b); });
-SIZES.forEach(([w,d])=>{ const b=document.createElement('button'); b.className='chip'; b.innerHTML=`${w}×${d}<small>米</small>`;
+SIZES.forEach(([w,d])=>{ const b=document.createElement('button'); b.className='htile';
+  // 12/21 師傅：「左邊3X6那些按鈕太單調」→ 卡片：比例縮圖＋尺寸＋坪數
+  const L=Math.max(w,d), D=Math.min(w,d), sc=34/8, rw=L*sc, rh=D*sc;
+  const ping=(w*d/3.3058).toFixed(1);
+  b.innerHTML=`<svg viewBox="0 0 40 24"><rect x="${(40-rw)/2}" y="${(24-rh)/2}" width="${rw}" height="${rh}" rx="1.5"/>`+
+    Array.from({length:Math.max(0,L-1)},(_,i)=>`<line x1="${(40-rw)/2+(i+1)*sc}" y1="${(24-rh)/2}" x2="${(40-rw)/2+(i+1)*sc}" y2="${(24+rh)/2}"/>`).join('')+
+    `</svg><b>${w}×${d}</b><small>${ping} 坪</small>`;
   b.onclick=()=>{ addHouse(w*100,d*100); }; $('addChips').appendChild(b); });
 PRESETS.forEach(p=>{ const d=document.createElement('div'); d.className='case-item'; d.dataset.id=p.id;
   d.innerHTML=`<span style="flex:1">${p.name}</span><span class="t ${p.tag==='實單'?'':'est'}">${p.tag}</span>`;
@@ -491,6 +507,7 @@ function planFit(){
   // 前在圖面下方（一般製圖慣例，師傅 12/02）：y 越大（越後面）畫越上面
   pv={sc, ox:(pc.width-(x1-x0)*sc)/2 - x0*sc, oy: top+((pc.height-top-bot)-(y1-y0)*sc)/2 + y1*sc};
 }
+const REAL={300:301,400:396,500:491,600:596,800:785}; const realBox=h=>{const rw=REAL[h.w]||h.w, rd=REAL[h.d]||h.d; return {x:h.x+(h.w-rw)/2,y:h.y+(h.d-rd)/2,w:rw,d:rd};}; // 組合屋實際外框（計算仍用標稱尺寸）
 function renderPlan(){
   if(view!=='plan') return;
   planFit();
@@ -511,7 +528,7 @@ function renderPlan(){
   }
   S.houses.forEach((h,i)=>{
     c.fillStyle= i===selHouse?'#fff3d6':'#fff'; c.strokeStyle=i===selHouse?'#e8a000':'#1d2329'; c.lineWidth=(i===selHouse?3:2)*dpr;
-    c.fillRect(X(h.x),Y(h.y+h.d),h.w*pv.sc,h.d*pv.sc); c.strokeRect(X(h.x),Y(h.y+h.d),h.w*pv.sc,h.d*pv.sc);
+    const rb=realBox(h); c.fillRect(X(rb.x),Y(rb.y+rb.d),rb.w*pv.sc,rb.d*pv.sc); c.strokeRect(X(rb.x),Y(rb.y+rb.d),rb.w*pv.sc,rb.d*pv.sc);
     c.fillStyle='#1d2329'; c.font=`700 ${14*dpr}px sans-serif`; c.textAlign='center'; c.textBaseline='middle';
     c.fillText(`${Math.min(h.w,h.d)/100}×${Math.max(h.w,h.d)/100}`, X(h.x+h.w/2), Y(h.y+h.d/2));
   });
@@ -795,8 +812,8 @@ function build3D(refit){
   if(S.houses.length){ const hs=S.houses; _cent=[(Math.min(...hs.map(h=>h.x))+Math.max(...hs.map(h=>h.x+h.w)))/2,(Math.min(...hs.map(h=>h.y))+Math.max(...hs.map(h=>h.y+h.d)))/2]; }
   const W=S.wallTop, spec=C_SPEC[S.cType]||C_SPEC['100'], cs=cShape(spec);
   // 房子
-  S.houses.forEach(h=>{
-    const g=new THREE.BoxGeometry(h.w,W,h.d); const m=new THREE.Mesh(g,[MAT.wood,MAT.wood,MAT.house,MAT.house,MAT.wood,MAT.wood]);
+  S.houses.forEach(h0=>{
+    const h=realBox(h0); const g=new THREE.BoxGeometry(h.w,W,h.d); const m=new THREE.Mesh(g,[MAT.wood,MAT.wood,MAT.house,MAT.house,MAT.wood,MAT.wood]);
     m.material.forEach(()=>{}); const geo=g; const uv=geo.attributes.uv;          // 庫板紋路照實際尺寸重複
     for(let i=0;i<uv.count;i++){ const f=Math.floor(i/4); const sx=(f<2)?h.d:h.w; uv.setXY(i, uv.getX(i)*sx/95.5, uv.getY(i)); }
     m.position.copy(V(h.x+h.w/2, h.y+h.d/2, W/2)); m.castShadow=true; m.receiveShadow=true; root.add(m);

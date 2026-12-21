@@ -29,6 +29,8 @@ export const DEFAULTS = {
     cMaxPiece: 700,        // 橫樑超過這個長度就在斜樑線上斷開（4x6 660 一支、新化 1240 斷兩支）
     gutter: false,         // 低點水槽：false 不要／'一般' 白鐵一般水槽／'藝術' 白鐵藝術水槽
     gutterSpare: 0,        // 水槽架備用
+    cornerPad: 0,          // 雙斜四角墊高（cm）；左鎮 10
+    gutterRacks: null,     // 雙斜水槽架支數照單（null＝每片浪板一支，不確定）
     // ── 雙斜細部（預設＝兩間4x6雙斜實單；玉井實單另外覆寫）──
     gPanelAdd: 5,          // 板長＝斜面長＋這個（中脊端多伸）
     gRailCut: 15,          // 斜樑＝斜面長－這個（滴水端）
@@ -326,9 +328,11 @@ export function computeRoof(input) {
 
   // ── 雙斜（長方形）：照 v2 實單驗證過的公式 ─────────────────────────────
   function gable() {
+    // 四角墊高（左鎮王進福 12/21：「4個角墊高10」→ 屋頂整個抬高，中柱也跟著加長）
+    const pad = s.rules.cornerPad || 0, Wb = W + pad;
     const bd = B1h - B0h, bmid = (B0h + B1h) / 2;
     const ridgeH = Math.round(bd / 2 * sl);
-    const zAt = (b) => W + ridgeH - sl * Math.abs(b - bmid);
+    const zAt = (b) => Wb + ridgeH - sl * Math.abs(b - bmid);
     const pp = A1 - A0;
     const faces = [
       { name: f.names[0], flat: Math.round(bd / 2 + f.ovB0), dirb: -1 },
@@ -337,8 +341,8 @@ export function computeRoof(input) {
     // 中柱：每條斜樑線一組（兩端＋相接面）
     lines.forEach((L, li) => {
       const off = li === 0 ? 5 : li === lines.length - 1 ? -5 : 0, ac = L + off;
-      const pk = add('C型鋼', '中柱', ridgeH, 2, '雙C 一組2支，頂面照坡度斜切（兩面）');
-      mem({ kind: 'post', key: pk, label: `中柱 ${ridgeH}`, a: ac, b: bmid, z0: W, z1: W + ridgeH, p0: P3(ac, bmid, W), p1: P3(ac, bmid, W + ridgeH) });
+      const pk = add('C型鋼', '中柱', ridgeH + pad, 2, pad ? `雙C 一組2支，${ridgeH}＋墊高${pad}，頂面照坡度斜切（兩面）` : '雙C 一組2支，頂面照坡度斜切（兩面）');
+      mem({ kind: 'post', key: pk, label: `中柱 ${ridgeH + pad}`, a: ac, b: bmid, z0: W, z1: Wb + ridgeH, p0: P3(ac, bmid, W), p1: P3(ac, bmid, Wb + ridgeH) });
     });
     out.drawings.posts.push({ len: ridgeH, hi: ridgeH, lo: r1(ridgeH - sl * 5), deg: r1(Math.atan(sl) * 180 / Math.PI), depth: 10, gable: true });
     let sheets = 0;
@@ -360,7 +364,7 @@ export function computeRoof(input) {
         lines.forEach((L, li) => {
           const off = li === 0 ? 5 : li === lines.length - 1 ? -5 : 0, ac = L + off;
           const pk = add('C型鋼', '斜樑中間支撐（單C）', len, 1, '立在中柱跟牆中間，頂面照坡度斜切（後壁楊嘉雯做法）');
-          mem({ kind: 'post1', key: pk, label: `${F.name}斜樑中間支撐 ${len}（單C）`, a: ac, b: bm, p0: P3(ac, bm, W), p1: P3(ac, bm, W + hh) });
+          mem({ kind: 'post1', key: pk, label: `${F.name}斜樑中間支撐 ${len}（單C）`, a: ac, b: bm, p0: P3(ac, bm, Wb), p1: P3(ac, bm, Wb + hh) });
         });
         out.drawings.posts.push({ len, hi: r1(hh + sl * 5), lo: r1(hh - sl * 5), deg: r1(Math.atan(sl) * 180 / Math.PI), depth: 10 });
       }
@@ -384,14 +388,23 @@ export function computeRoof(input) {
         const a0 = A0 + pw * k, a1 = Math.min(A1, a0 + pw);
         const kk = add('浪板', `浪板 ${s.panel.kind}`, panel, 1, `${s.panel.mat}／${s.panel.color}`);
         const b0 = bmid - F.dirb * 5, b1 = bmid + F.dirb * F.flat;
-        mem({ kind: 'sheet', key: kk, label: `${F.name}面浪板 ${panel}`, a0, a1, b0: Math.min(b0, b1), b1: Math.max(b0, b1), gable: { ridgeH, bmid, W, lift: 20, sl } });
+        mem({ kind: 'sheet', key: kk, label: `${F.name}面浪板 ${panel}`, a0, a1, b0: Math.min(b0, b1), b1: Math.max(b0, b1), gable: { ridgeH, bmid, W: Wb, lift: 20, sl } });
       }
       // 包角：每面兩頭（斜面長＋60，超過600分支）
       const tl = s.rules.gTrim === 'panel20' ? panel + 20 : F.flat + 60;
       const { k, each } = piecesOf(tl, 600);
       const kk = add('包角', `包角（${s.trimMat}）`, each, 2 * k, `${F.name}面 ${s.rules.gTrim === 'panel20' ? `板長${panel}＋20` : `斜面${F.flat}＋60`}${k > 1 ? `分${k}支` : ''}，兩頭`);
-      [A0, A1].forEach((a) => mem({ kind: 'trim', key: kk, label: `包角 ${each}`, pcs: { k, each }, gableTrim: { a, b0: bmid, b1: bmid + F.dirb * F.flat, ridgeH, bmid, W, sl, lift: 22.5 } }));
+      [A0, A1].forEach((a) => mem({ kind: 'trim', key: kk, label: `包角 ${each}`, pcs: { k, each }, gableTrim: { a, b0: bmid, b1: bmid + F.dirb * F.flat, ridgeH, bmid, W: Wb, sl, lift: 22.5 } }));
     });
+    // 裁剩的翻過來給另一面用（左鎮王進福 12/21：一面 390÷75＝5.2 片，兩面的零頭從同一片裁，11 片不是 12）
+    {
+      const per = pp / pw, full = Math.floor(per + 1e-9), rem = per - full;
+      const p0 = faces[0].flat + s.rules.gPanelAdd, p1 = faces[1].flat + s.rules.gPanelAdd;
+      if (s.rules.gShareSheet !== false && rem > 1e-6 && rem <= 0.5 + 1e-6 && p0 === p1) {
+        const it = items.get(`浪板|浪板 ${s.panel.kind}|${p0}`);
+        if (it && it.qty > 1) { it.qty -= 1; sheets -= 1; it.note += `　兩面各 ${full} 片整片，零頭 ${Math.round(rem * pw)}cm 從同一片裁開、翻過來給另一面用`; }
+      }
+    }
     out.panels = sheets;
     out.notes.push('包角、中脊叫的長度比屋頂多的那段是兩支搭接重疊用，不是伸出屋體。');
     // 中脊
@@ -400,8 +413,24 @@ export function computeRoof(input) {
     const rn = isLiuli ? '半圓中脊' : '一般中脊';
     if (ridgeLen > 600) add('包角', rn, Math.round(ridgeLen / 2), 2, `總長${ridgeLen}對切`);
     else add('包角', rn, ridgeLen, 1, `要切兩段＝${Math.round(ridgeLen / 2)}×2`);
-    mem({ kind: 'ridge', key: `包角|${rn}|`, label: rn, pcs: ridgeLen > 600 ? { k: 2, each: Math.round(ridgeLen / 2) } : null, ridge: { a0: A0, a1: A1, b: bmid, z: W + ridgeH + 10 + 2.5 + 20 } });
+    mem({ kind: 'ridge', key: `包角|${rn}|`, label: rn, pcs: ridgeLen > 600 ? { k: 2, each: Math.round(ridgeLen / 2) } : null, ridge: { a0: A0, a1: A1, b: bmid, z: Wb + ridgeH + 10 + 2.5 + 20 } });
     if (s.rules.supportQty) add('C型鋼', '斜樑支撐', s.rules.supportLen, s.rules.supportQty, '照這案實單');
+    if (pad) {
+      const pk = add('C型鋼', '四角墊高', pad, lines.length * 2 * 2, '斜樑兩頭坐在牆上的地方各墊一組（雙C）');
+      lines.forEach((L, li) => { const off = li === 0 ? 5 : li === lines.length - 1 ? -5 : 0, ac = L + off;
+        [B0h, B1h].forEach((bb) => mem({ kind: 'post', key: pk, label: `墊高 ${pad}`, a: ac, b: bb, z0: W, z1: Wb, p0: P3(ac, bb, W), p1: P3(ac, bb, Wb) })); });
+    }
+    // 雙斜水槽：兩面低點各一條（左鎮王進福 12/21：前後 3.9 米水槽＝屋頂寬，不另外加長）
+    if (s.rules.gutter) {
+      const gt = s.rules.gutter === true ? '藝術' : s.rules.gutter;
+      faces.forEach((F) => {
+        const { k, each } = piecesOf(pp + (s.rules.gGutterAdd || 0), 630);
+        add('水槽', `白鐵${gt}水槽`, each, k, `${F.name}面低點`);
+      });
+      add('水槽', '水槽封蓋', null, faces.length, '一條水槽一組（左右兩頭）');
+      if (s.rules.gutterRacks != null) add('水槽', '水槽架', null, s.rules.gutterRacks, '照這案實單');
+      else add('水槽', '水槽架', null, sheets, '先抓每片浪板一支：雙斜怎麼算不確定');
+    }
     if (isLiuli) { add('配件', '延口瓦', null, sheets, ''); add('配件', '屋頂造型梅花頭', null, 2, ''); }
     // 師傅 12/03（永安）：「左右沒延伸 所以不需要角鐵」→ 角鐵是左右伸出去才要給包角鎖
     if (f.ovA0 > 0 || f.ovA1 > 0) add('配件', '1.5" 鍍鋅角鐵', null, s.rules.angles, '鎖外面包角（支數是否隨規模變：不確定）');
@@ -473,6 +502,8 @@ export function computeRoof(input) {
       add('螺絲', '1" 自攻螺絲（C型鋼接合）', null, sc ? sc.c : s.houses.length, '包');
       add('螺絲', '1" 尖釘（封邊/收頭）', null, sc ? sc.nail : s.houses.length, '包');
     }
+    // 這案自備的分類（左鎮 12/21：角鐵螺絲自備）→ 移到「自備」不叫
+    (s.rules.selfSupply || []).forEach((c) => items.forEach((it) => { if (it.cat === c) { it.note = (it.note ? it.note + '　' : '') + '師傅自備'; it.cat = '自備'; } }));
     const catOrder = ['C型鋼', '浪板', '包角', '封邊', '水槽', '配件', '螺絲', '自備'];
     out.order = [...items.values()].sort((x, y) => (catOrder.indexOf(x.cat) - catOrder.indexOf(y.cat)) || (x.order - y.order));
     out.cName = cName; out.state = s; out.rect = rect; out.frame = f;
@@ -556,6 +587,21 @@ export const PRESETS = [
       cType: '100', cThick: 2.3, panel: { kind: '三合一', mat: '白鐵烤漆', color: '鐵灰', w: 75 },
       rules: { fascia: ['F', 'B', 'R'], midPost: true, supportQty: 0 },
     },
+  },
+  {
+    id: 'zuozhen', name: '左鎮王進福　3x6　雙斜 7×3.9', tag: '實單',
+    state: {
+      // 師傅 12/21 手寫單：7×3.9＝9坪；前後延伸50、左（靠房子）60、右30；前後3.9米水槽；白鐵五溝三合一（鋁紅）
+      // 3x6 一間，6米順前後；中脊沿左右、往前後兩面斜。4 個角墊高 10，中柱 60＋10＝70。
+      houses: [{ x: 0, y: 0, w: 300, d: 600 }],
+      type: 'gable', axis: 'y', sr: 2, ov: { F: 50, B: 50, L: 60, R: 30 },
+      cType: '100', cThick: 2.3, panel: { kind: '三合一', mat: '白鐵烤漆', color: '鋁紅色', w: 75 },
+      rules: { fascia: [], midPost: false, supportQty: 0, gPanelAdd: 0, gTrim: 'panel20', ridgeAdd: 0, cornerPad: 10, gutter: '藝術', gutterRacks: 20, selfSupply: ['配件', '螺絲'] },
+    },
+    // 師傅 12/21：浪板「有一片裁剩的要翻過來給另外一邊用」→ 11 片；水槽架 20「多叫的」（含備用）；角鐵螺絲自備
+    expect: [['C型鋼', '前斜樑', 335, 4], ['C型鋼', '後斜樑', 335, 4], ['C型鋼', '橫樑', 390, 12], ['C型鋼', '中柱', 70, 4], ['C型鋼', '四角墊高', 10, 8],
+      ['浪板', '*', 350, 11], ['包角', '包角*', 370, 4], ['包角', '一般中脊', 390, 1], ['水槽', '白鐵藝術水槽', 390, 2], ['水槽', '水槽封蓋', null, 2], ['水槽', '水槽架', null, 20]],
+    expectNote: '師傅 12/21 手寫單（mm）：C鋼 3350×8／3900×12（間距64）／700×4（中柱）／100×8（四角墊高）；三合一 3500×11（一片裁開兩面用）；包角 3700×4；中脊 3900×1；藝術水槽 3900×2、封蓋兩組、水槽架20（含多叫的）；角鐵螺絲自備。',
   },
   {
     id: 'lshed', name: 'L型　3x8＋4x8　罩斜（估算）', tag: '估算',
