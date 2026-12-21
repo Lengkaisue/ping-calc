@@ -14,7 +14,8 @@ export const C_SPEC = {           // C型鋼斷面（腹板高/翼板寬/捲邊/
 export const DEFAULTS = {
   houses: [],
   type: 'single',          // single 單斜 / gable 雙斜
-  high: 'front',           // 單斜高點在哪邊：front/back/left/right
+  high: 'front',           // 單斜高點在哪邊：front/back/left/right（平面方向：front＝平面下方）
+  face: 'bottom',          // 房子「前面」在平面哪一邊：bottom/top/left/right（師傅 12/21 要能自己指定）
   axis: 'y',               // 雙斜坡向：y＝前後斜（中脊沿左右）、x＝左右斜
   sr: 1,                   // 分水（1＝1:10）
   ov: { F: 50, B: 30, L: 30, R: 30 },
@@ -53,13 +54,23 @@ const uniqSorted = (arr) => {
 };
 const deep = (o) => JSON.parse(JSON.stringify(o));
 
+// ── 前後左右的叫法：平面方向 F(下)/B(上)/L/R → 師傅指定前面後的名字 ──
+// 站在「前面」朝房子看：前面在上方時左右也會對調
+export const FACE_MAP = {
+  bottom: { F: '前', B: '後', L: '左', R: '右' },
+  top:    { B: '前', F: '後', R: '左', L: '右' },
+  left:   { L: '前', R: '後', B: '左', F: '右' },
+  right:  { R: '前', L: '後', F: '左', B: '右' },
+};
+export function sideName(s, k) { return (FACE_MAP[(s && s.face) || 'bottom'] || FACE_MAP.bottom)[k]; }
+
 // ── 平面 ↔ 屋頂座標（a＝橫樑方向、b＝順著坡，單斜從高點往低點）──
 function frame(s) {
   const o = s.ov;
   if (s.type === 'gable') {
     return s.axis === 'y'
-      ? { toL: (x, y) => [x, y], toP: (a, b) => [a, b], ovA0: o.L, ovA1: o.R, ovB0: o.F, ovB1: o.B, names: ['前', '後'], keys: { a0: 'L', a1: 'R', b0: 'F', b1: 'B' } }
-      : { toL: (x, y) => [y, x], toP: (a, b) => [b, a], ovA0: o.F, ovA1: o.B, ovB0: o.L, ovB1: o.R, names: ['左', '右'], keys: { a0: 'F', a1: 'B', b0: 'L', b1: 'R' } };
+      ? { toL: (x, y) => [x, y], toP: (a, b) => [a, b], ovA0: o.L, ovA1: o.R, ovB0: o.F, ovB1: o.B, names: [sideName(s, 'F'), sideName(s, 'B')], keys: { a0: 'L', a1: 'R', b0: 'F', b1: 'B' } }
+      : { toL: (x, y) => [y, x], toP: (a, b) => [b, a], ovA0: o.F, ovA1: o.B, ovB0: o.L, ovB1: o.R, names: [sideName(s, 'L'), sideName(s, 'R')], keys: { a0: 'F', a1: 'B', b0: 'L', b1: 'R' } };
   }
   switch (s.high) {
     case 'back':  return { toL: (x, y) => [x, -y], toP: (a, b) => [a, -b], ovA0: o.L, ovA1: o.R, ovB0: o.B, ovB1: o.F, keys: { a0: 'L', a1: 'R', b0: 'B', b1: 'F' } };
@@ -416,7 +427,7 @@ export function computeRoof(input) {
   }
   // 浪板底＝斜樑底＋斜樑10＋橫樑10（垂直量要除 cos）
   function sheetUnder(zb) { return zb + 20 * Math.sqrt(1 + sl * sl); }
-  function NM(sd) { return { L: '左', R: '右', F: '前', B: '後' }[sd]; }
+  function NM(sd) { return sideName(s, sd); }
   function fasciaGable(faces, pp) {
     const sides = s.rules.fascia || []; if (!sides.length) return;
     const bmid = (B0h + B1h) / 2, ridgeH = Math.round((B1h - B0h) / 2 * sl);
@@ -471,7 +482,7 @@ export function computeRoof(input) {
 }
 
 export function toLine(out, s) {
-  const L = ['=== 屋頂叫料單 ===', `${s.type === 'single' ? '單斜' : '雙斜'}　分水 1:${10 / s.sr === 10 ? 10 : (10 / s.sr).toFixed(1)}（${s.sr}分水）　出簷 前${s.ov.F}/後${s.ov.B}/左${s.ov.L}/右${s.ov.R}`, ''];
+  const L = ['=== 屋頂叫料單 ===', `${s.type === 'single' ? '單斜' : '雙斜'}　分水 1:${10 / s.sr === 10 ? 10 : (10 / s.sr).toFixed(1)}（${s.sr}分水）　出簷 ${['前', '後', '左', '右'].map((n) => n + s.ov[['F', 'B', 'L', 'R'].find((k) => sideName(s, k) === n)]).join('/')}`, ''];
   let cat = '';
   out.order.forEach((it) => {
     if (it.cat === '自備') return;
