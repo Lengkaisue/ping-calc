@@ -176,14 +176,14 @@ header .case{color:var(--sub);opacity:1}
 }
 /* 房子尺寸卡片 */
 .htiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.htile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 4px 8px;border:1px solid var(--line);border-radius:10px;background:linear-gradient(180deg,#fff,#f7f9fc);cursor:pointer;transition:all .15s}
-.htile svg{width:46px;height:28px;margin-bottom:2px}
-.htile svg rect{fill:#e9f1ff;stroke:#2f6fde;stroke-width:1.2}
-.htile svg line{stroke:#9dbcf3;stroke-width:.6}
-.htile b{font-size:14px;font-weight:800;letter-spacing:.5px}
-.htile small{font-size:10.5px;color:#8a95a1}
-.htile:hover{border-color:#9dbcf3;box-shadow:0 6px 16px rgba(47,111,222,.12);transform:translateY(-1px)}
-.htile:active{transform:none;background:#e9f1ff}
+.htile{display:flex;flex-direction:column;align-items:center;gap:1px;padding:8px 4px 7px;border:2px solid transparent;border-radius:18px;background:var(--bg,#fff7ec);cursor:pointer;transition:transform .18s cubic-bezier(.3,1.6,.5,1),box-shadow .18s;box-shadow:0 3px 0 rgba(0,0,0,.06)}
+.htile svg{width:56px;height:40px;overflow:visible}
+.htile b{font-size:15px;font-weight:900;color:#5a4636;letter-spacing:.5px}
+.htile small{font-size:10.5px;color:#a08a76;background:#fff;border-radius:99px;padding:0 7px}
+.htile:hover{transform:translateY(-3px) rotate(-2deg);border-color:var(--ac,#ffb36b);box-shadow:0 7px 14px rgba(0,0,0,.08)}
+.htile:hover svg .roof{transform:translateY(-2px)}
+.htile svg .roof{transition:transform .2s}
+.htile:active{transform:scale(.94)}
 /* 其他計算器選單 */
 .tmenu{position:relative}
 .tmenu summary{list-style:none;cursor:pointer;font-size:12.5px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);white-space:nowrap}
@@ -386,11 +386,20 @@ Object.keys(COLORS).forEach(c=>{ const b=document.createElement('button'); b.dat
   b.onclick=()=>{ S.panel.color=c; syncForm(); update(); }; $('colorSw').appendChild(b); });
 SIZES.forEach(([w,d])=>{ const b=document.createElement('button'); b.className='htile';
   // 12/21 師傅：「左邊3X6那些按鈕太單調」→ 卡片：比例縮圖＋尺寸＋坪數
-  const L=Math.max(w,d), D=Math.min(w,d), sc=34/8, rw=L*sc, rh=D*sc;
-  const ping=(w*d/3.3058).toFixed(1);
-  b.innerHTML=`<svg viewBox="0 0 40 24"><rect x="${(40-rw)/2}" y="${(24-rh)/2}" width="${rw}" height="${rh}" rx="1.5"/>`+
-    Array.from({length:Math.max(0,L-1)},(_,i)=>`<line x1="${(40-rw)/2+(i+1)*sc}" y1="${(24-rh)/2}" x2="${(40-rw)/2+(i+1)*sc}" y2="${(24+rh)/2}"/>`).join('')+
-    `</svg><b>${w}×${d}</b><small>${ping} 坪</small>`;
+  // 12/21 師傅：「好醜 要可愛點的」→ 卡通小房子，寬度照長度、顏色照深度
+  const L=Math.max(w,d), D=Math.min(w,d), ping=(w*d/3.3058).toFixed(1);
+  const PAL={3:['#e6f8ef','#5cc79a','#ff8f70'],4:['#fff1e2','#ffb36b','#e8655a'],5:['#f1ecff','#a98bf0','#6f8df5']}[D]||['#eef4ff','#7aa7f0','#e8655a'];
+  b.style.setProperty('--bg',PAL[0]); b.style.setProperty('--ac',PAL[1]);
+  const bw=20+L*3.6, x0=28-bw/2, x1=28+bw/2, wins=Math.max(1,Math.round(L/3));
+  b.innerHTML=`<svg viewBox="0 0 56 40">
+    <ellipse cx="28" cy="37.5" rx="${bw/2+3}" ry="2" fill="rgba(0,0,0,.08)"/>
+    <rect x="${x0}" y="18" width="${bw}" height="18" rx="3" fill="#fff" stroke="#5a4636" stroke-width="1.6"/>
+    <g class="roof"><path d="M${x0-3} 19.5 L${x0+5} 8 L${x1-5} 8 L${x1+3} 19.5 Z" fill="${PAL[2]}" stroke="#5a4636" stroke-width="1.6" stroke-linejoin="round"/>
+    <rect x="${x1-11}" y="3.5" width="4" height="6" rx="1" fill="${PAL[2]}" stroke="#5a4636" stroke-width="1.3"/></g>
+    <rect x="${x0+4}" y="24" width="6" height="12" rx="3" fill="${PAL[1]}" stroke="#5a4636" stroke-width="1.3"/>
+    ${Array.from({length:wins},(_,i)=>{const wx=x0+14+i*((bw-18)/wins);return `<rect x="${wx}" y="23" width="5.5" height="5" rx="1.2" fill="#bfe6ff" stroke="#5a4636" stroke-width="1.2"/>`;}).join('')}
+    <circle cx="${x0+8.5}" cy="30.5" r=".8" fill="#5a4636"/>
+  </svg><b>${w}×${d}</b><small>${ping} 坪</small>`;
   b.onclick=()=>{ addHouse(w*100,d*100); }; $('addChips').appendChild(b); });
 PRESETS.forEach(p=>{ const d=document.createElement('div'); d.className='case-item'; d.dataset.id=p.id;
   d.innerHTML=`<span style="flex:1">${p.name}</span><span class="t ${p.tag==='實單'?'':'est'}">${p.tag}</span>`;
