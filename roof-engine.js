@@ -529,14 +529,19 @@ export function computeRoof(input) {
   }
 }
 
+// 複製到 LINE 的叫料單。格式照用戶 2026-12-24 定案：【標題】→ 基本資料一行一項 → 一、二、三分類 → 1. 2. 3. 品項。
+// 其他頁（combo-roof-v2、stair-calc、combo-material-ref）的複製文字也是同一套格式，要改一起改。
 export function toLine(out, s) {
-  const L = ['=== 屋頂叫料單 ===', `${s.type === 'single' ? '單斜' : '雙斜'}　分水 1:${10 / s.sr === 10 ? 10 : (10 / s.sr).toFixed(1)}（${s.sr}分水）　出簷 ${['前', '後', '左', '右'].map((n) => n + s.ov[['F', 'B', 'L', 'R'].find((k) => sideName(s, k) === n)]).join('/')}`, ''];
-  let cat = '';
+  const ratio = 10 / s.sr === 10 ? 10 : (10 / s.sr).toFixed(1);
+  const ov = ['前', '後', '左', '右'].map((n) => n + s.ov[['F', 'B', 'L', 'R'].find((k) => sideName(s, k) === n)]).join('／');
+  const L = ['【屋頂叫料單】', '', `屋頂形式：${s.type === 'single' ? '單斜' : '雙斜'}`, `分水：1:${ratio}（${s.sr}分水）`, `出簷：${ov}`, '單位：cm'];
+  let cat = '', sec = 0, no = 0;
   out.order.forEach((it) => {
     if (it.cat === '自備') return;
-    if (it.cat !== cat) { cat = it.cat; L.push(it.cat === 'C型鋼' ? `--- ${out.cName} ---` : `--- ${it.cat} ---`); }
+    if (it.cat !== cat) { cat = it.cat; no = 0; L.push('', `${'一二三四五六七八九十'[sec++]}、${it.cat === 'C型鋼' ? out.cName.replace(/^C型鋼(\S+?型)\s*(\S+)$/, 'C型鋼（$1 $2）') : it.cat}`); }
     const unit = it.cat === '螺絲' ? '包' : it.cat === '浪板' ? '片' : '支';
-    L.push(`${it.name}${it.len != null ? ' ' + it.len : ''} × ${it.qty}${unit}`);
+    const name = it.name.replace(/^浪板 (\S+)$/, '浪板（$1）').replace('/', '／');
+    L.push(`${++no}. ${name}：${it.len != null ? it.len + ' × ' : ''}${it.qty}${unit}`);
   });
   return L.join('\n');
 }

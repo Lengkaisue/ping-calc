@@ -159,7 +159,7 @@ function drawSVG(c){
 document.querySelectorAll('.stepper button').forEach(b=>b.onclick=()=>{ S.N=Math.max(2,S.N+ +b.dataset.d); render(); });
 function toast(t){ const e=$('toast'); e.textContent=t; e.classList.add('on'); setTimeout(()=>e.classList.remove('on'),1600); }
 $('copy').onclick=async()=>{ const c=calc();
-  const txt=['=== 鐵樓梯叫料單 ===',`總高${S.H} 總長${S.L} 踏板寬${S.W}｜${S.N}階 級高${f1(c.R)} 級深${f1(c.T)}`,...lines(c).map(([a,b,s])=>`${a}：${b}（${s}）`)].join('\n');
+  const txt=['【鐵樓梯叫料單】','',`總高：${S.H}`,`總長：${S.L}`,`踏板寬：${S.W}`,`階數：${S.N}階（級高${f1(c.R)}／級深${f1(c.T)}）`,'單位：cm（有寫 mm 的除外）','','一、材料',...lines(c).flatMap(([a,b,s],i)=>[`${i+1}. ${a}：${b}${i===1?'（mm）':''}`,`　 ${s}`])].join('\n');
   try{ await navigator.clipboard.writeText(txt); toast('已複製，可以貼 LINE'); }catch(e){ prompt('複製這段',txt); } };
 $('share').onclick=async()=>{ const url=location.href;
   try{ if(navigator.share){ await navigator.share({title:'鐵樓梯',url}); return; } await navigator.clipboard.writeText(url); toast('已複製連結'); }catch(e){ if(e&&e.name!=='AbortError') prompt('複製這個連結',url); } };

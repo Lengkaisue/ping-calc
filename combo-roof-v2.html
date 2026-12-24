@@ -1162,7 +1162,11 @@ function calcMats(){
 
   let ts=0, tr=0, fm=0;
   let bldRows=[];
-  let copyLines=['=== 屋頂叫料單 ===',''];
+  // 複製文字的格式（用戶2026-12-24定案，跟 roof-engine.js 的 toLine 同一套）：
+  // 【標題】→ 基本資料一行一項 → 一、二、三分類 → 1. 2. 3. 品項；各棟明細放最後只供核對。
+  let copyLines=['【屋頂叫料單】',''], detailLines=[], _secN=0, _itemN=0;
+  const copySec=t=>{ _itemN=0; copyLines.push('',`${'一二三四五六七八九十'[_secN++]}、${t}`); };
+  const copyItem=t=>copyLines.push(`${++_itemN}. ${t}`);
 
   let roofUnits=groupBuildings(modBuildings);
 
@@ -1332,9 +1336,11 @@ function calcMats(){
     <div class="mat-row"><span class="mat-lbl">浪板規格</span><span class="mat-val">${panelType}（${panelMaterial}）／${panelColorLabel}／${wW}cm寬</span></div>
     <hr style="border-color:#333;margin:10px 0;">`;
 
-  copyLines.push(`組合屋：${modBuildings.length}間${unitNote}　${slopeDir}　${rType===1?'單斜':'雙斜'}`);
-  copyLines.push(`坡度：1:${sr}　延伸：${ovNote}`);
-  copyLines.push('');
+  copyLines.push(`組合屋：${modBuildings.length}間${unitNote}`);
+  copyLines.push(`屋頂形式：${rType===1?'單斜':'雙斜'}，${slopeDir}`);
+  copyLines.push(`坡度：${sr}分水`);
+  copyLines.push(`延伸：${hasOv?`前${ovF}／後${ovB}／左${ovL}／右${ovR}`:'無'}`);
+  copyLines.push('單位：cm');
 
   // ── 每棟明細 ──
   bldRows.forEach((r,idx)=>{
@@ -1386,27 +1392,26 @@ function calcMats(){
     }
     h+=`</div>`;
 
-    copyLines.push(`【第${idx+1}棟】${r.bwLabel} cm (${r.stateLabel})　${r.dir==='col'?'前後斜':'左右斜'}`);
+    detailLines.push('',`第${idx+1}棟：${r.bwLabel}，${r.stateLabel.replace(/^🔗\s*/,'').replace(/（[\d×]+）$/,'')}，${r.dir==='col'?'前後斜':'左右斜'}`);
     r.faces.forEach(f=>{
-      let countTxt = f.doubleC ? `${f.pcs}隻（雙C合併 ${f.grp}組×2支）` : `${f.pcs}隻（間距${f.space}cm）`;
-      copyLines.push(`  ${f.label} ${f.railCm}cm × ${countTxt}`);
-      copyLines.push(`  浪板 ${f.panelCm}cm × ${r.pcsPerFace}片`);
+      let countTxt = f.doubleC ? `${f.pcs}支（雙C合併 ${f.grp}組×2支）` : `${f.pcs}支（間距${f.space}）`;
+      detailLines.push(`・${f.label}：${f.railCm} × ${countTxt}`);
+      detailLines.push(`・浪板：${f.panelCm} × ${r.pcsPerFace}片`);
     });
     if(rType===2){
-      copyLines.push(`  中柱高 ${r.ridgeH}cm × ${r.ridgeColN*2}隻`);
-      copyLines.push(`  橫梁 ${r.perpCm}cm × ${r.totalC}隻（前${r.purlinA}+後${r.purlinB}）`);
+      detailLines.push(`・中柱：${r.ridgeH} × ${r.ridgeColN*2}支`);
+      detailLines.push(`・橫梁：${r.perpCm} × ${r.totalC}支（前${r.purlinA}＋後${r.purlinB}）`);
     } else {
-      copyLines.push(`  中柱高 ${r.highSideH}cm × ${r.highSideColN}隻（雙C合併左右各一組）`);
-      copyLines.push(`  橫梁 ${r.perpCm}cm × ${r.totalC}隻（間距${r.purlinSpace}cm）`);
+      detailLines.push(`・中柱：${r.highSideH} × ${r.highSideColN}支（雙C合併左右各一組）`);
+      detailLines.push(`・橫梁：${r.perpCm} × ${r.totalC}支（間距${r.purlinSpace}）`);
     }
-    copyLines.push('');
   });
 
   // ── C型鋼材料清單 ──
   h+=`<div style="background:#141414;border:1px solid #444;border-radius:8px;padding:12px;margin:10px 0;">`;
   h+=`<div style="color:#fff;font-size:14px;font-weight:bold;margin-bottom:10px;">🔩 C型鋼　${cTypeVal}型　${cThick}mm</div>`;
 
-  copyLines.push(`--- C型鋼 ${cTypeVal}型 ${cThick}mm ---`);
+  copySec(`C型鋼（${cTypeVal}型 ${cThick}mm）`);
   bldRows.forEach(r=>{
     if(rType===2){
       // 中柱雙C合併：每組落柱位置用2支C型鋼拼接（鋼構常見的加強做法），
@@ -1418,7 +1423,7 @@ function calcMats(){
         <span class="mat-lbl">中柱 ${r.ridgeH}cm（${ridgeColNote}，雙C合併每組2支）</span>
         <span class="mat-val">${ridgeColPcs} 隻</span>
       </div>`;
-      copyLines.push(`中柱 ${r.ridgeH}cm（${ridgeColNote}，雙C合併每組2支）：${ridgeColPcs}隻`);
+      copyItem(`中柱：${r.ridgeH} × ${ridgeColPcs}支（${ridgeColNote}，雙C合併每組2支）`);
 
       let f0=r.faces[0], f1=r.faces[1];
       // 斜樑：跟中柱同一套「雙C合併每組2支」，隻數＝組數×2。組數只有2組(左右各一)時
@@ -1429,7 +1434,7 @@ function calcMats(){
           <span class="mat-lbl">${f.label}（雙C合併 ${f.grp}組×2支）</span>
           <span class="mat-val">${f.railCm}cm　${f.pcs}隻${spaceTxt}</span>
         </div>`;
-        copyLines.push(`${f.label} ${f.railCm}cm　${f.pcs}隻（雙C合併 ${f.grp}組×2支）${spaceTxt}`);
+        copyItem(`${f.label}：${f.railCm} × ${f.pcs}支（雙C合併 ${f.grp}組×2支${spaceTxt.replace('　','，').replace('cm','')}）`);
       });
     } else {
       let f0=r.faces[0];
@@ -1437,26 +1442,26 @@ function calcMats(){
         <span class="mat-lbl">中柱 ${r.highSideH}cm（${r.fullWallCm}cm×${sr}/10，雙C合併左右各一組）</span>
         <span class="mat-val">${r.highSideColN} 隻</span>
       </div>`;
-      copyLines.push(`中柱 ${r.highSideH}cm（雙C合併左右各一組）：${r.highSideColN}隻`);
+      copyItem(`中柱：${r.highSideH} × ${r.highSideColN}支（雙C合併左右各一組）`);
 
       h+=`<div class="mat-row">
         <span class="mat-lbl">${f0.label}（雙C合併左右各一組）</span>
         <span class="mat-val">${f0.railCm}cm　${f0.pcs}隻</span>
       </div>`;
-      copyLines.push(`${f0.label} ${f0.railCm}cm（雙C合併左右各一組）　${f0.pcs}隻`);
+      copyItem(`${f0.label}：${f0.railCm} × ${f0.pcs}支（雙C合併左右各一組）`);
     }
     if(rType===1){
       h+=`<div class="mat-row">
         <span class="mat-lbl">橫梁(桁條) ${r.perpCm}cm</span>
         <span class="mat-val">${r.totalC} 隻　間距${r.purlinSpace}cm</span>
       </div>`;
-      copyLines.push(`橫梁 ${r.perpCm}cm：${r.totalC}隻(間距${r.purlinSpace}cm)`);
+      copyItem(`橫梁：${r.perpCm} × ${r.totalC}支（間距${r.purlinSpace}）`);
     } else {
       h+=`<div class="mat-row">
         <span class="mat-lbl">橫梁(桁條) ${r.perpCm}cm<br><span style="color:#888;font-size:12px;">${r.faces[0].label.replace('斜樑','')}面${r.purlinA}隻(間距${r.purlinSpaceA})＋${r.faces[1].label.replace('斜樑','')}面${r.purlinB}隻(間距${r.purlinSpaceB})</span></span>
         <span class="mat-val">${r.totalC} 隻</span>
       </div>`;
-      copyLines.push(`橫梁 ${r.perpCm}cm：${r.totalC}隻（${r.faces[0].label.replace('斜樑','')}面${r.purlinA}隻/間距${r.purlinSpaceA}cm＋${r.faces[1].label.replace('斜樑','')}面${r.purlinB}隻/間距${r.purlinSpaceB}cm）`);
+      copyItem(`橫梁：${r.perpCm} × ${r.totalC}支（${r.faces[0].label.replace('斜樑','')}面${r.purlinA}支，間距${r.purlinSpaceA}；${r.faces[1].label.replace('斜樑','')}面${r.purlinB}支，間距${r.purlinSpaceB}）`);
 
       // ▼ 斜樑支撐（實單的 C型鋼 1000×4）：用戶2026-09-09說明「那4隻額外的，為了在斜樑做支撐」。
       //   目前照實單固定 100cm×4隻（跟中脊柱組數×2＝4 一致）。
@@ -1465,7 +1470,7 @@ function calcMats(){
         <span class="mat-lbl">斜樑支撐 100cm</span>
         <span class="mat-val">${r.ridgeColN*2} 隻</span>
       </div>`;
-      copyLines.push(`斜樑支撐 100cm：${r.ridgeColN*2}隻`);
+      copyItem(`斜樑支撐：100 × ${r.ridgeColN*2}支`);
     }
   });
   h+=`</div>`;
@@ -1473,7 +1478,7 @@ function calcMats(){
   // ── 板材 / 配件清單 ──
   h+=`<div style="background:#141414;border:1px solid #444;border-radius:8px;padding:12px;margin:10px 0;">`;
   h+=`<div style="color:#fff;font-size:14px;font-weight:bold;margin-bottom:10px;">🌊 板材 / 配件</div>`;
-  copyLines.push('--- 板材/配件 ---');
+  copySec('板材／配件');
 
   bldRows.forEach(r=>{
     r.faces.forEach(f=>{
@@ -1481,7 +1486,7 @@ function calcMats(){
         <span class="mat-lbl">浪板 ${f.panelCm}cm　${panelType}（${panelMaterial}）／${panelColorLabel}</span>
         <span class="mat-val">${r.pcsPerFace} 片</span>
       </div>`;
-      copyLines.push(`浪板 ${f.panelCm}cm ${panelType}(${panelMaterial})/${panelColorLabel}：${r.pcsPerFace}片`);
+      copyItem(`浪板：${f.panelCm} × ${r.pcsPerFace}片（${panelType}，${panelMaterial}，${panelColorLabel}）`);
     });
   });
 
@@ -1499,13 +1504,13 @@ function calcMats(){
             <span class="mat-lbl">包角（${trimMaterial}）${half}cm（${f.label}，${tLen}cm超過600對切）</span>
             <span class="mat-val">4 隻</span>
           </div>`;
-          copyLines.push(`包角（${trimMaterial}）${half}cm（${f.label}，${tLen}對切）：4隻`);
+          copyItem(`包角（${trimMaterial}）：${half} × 4支（${f.label}，${tLen}對切）`);
         } else {
           h+=`<div class="mat-row">
             <span class="mat-lbl">包角（${trimMaterial}）${tLen}cm（${f.label}）</span>
             <span class="mat-val">2 隻</span>
           </div>`;
-          copyLines.push(`包角（${trimMaterial}）${tLen}cm（${f.label}）：2隻`);
+          copyItem(`包角（${trimMaterial}）：${tLen} × 2支（${f.label}）`);
         }
       });
     });
@@ -1519,7 +1524,7 @@ function calcMats(){
         <span class="mat-lbl">左右包角（${trimMaterial}）${sideCm}cm</span>
         <span class="mat-val">2 隻</span>
       </div>`;
-      copyLines.push(`左右包角（${trimMaterial}）${sideCm}cm：2隻`);
+      copyItem(`左右包角（${trimMaterial}）：${sideCm} × 2支`);
 
       let hLen=r.perpCm+20;
       if(hLen>600){
@@ -1528,13 +1533,13 @@ function calcMats(){
           <span class="mat-lbl">橫向包角（${trimMaterial}，超過600cm對切）${half}cm</span>
           <span class="mat-val">2 隻</span>
         </div>`;
-        copyLines.push(`橫向包角（${trimMaterial}，對切）${half}cm：2隻`);
+        copyItem(`橫向包角（${trimMaterial}）：${half} × 2支（對切）`);
       } else {
         h+=`<div class="mat-row">
           <span class="mat-lbl">橫向包角（${trimMaterial}）${hLen}cm</span>
           <span class="mat-val">1 隻</span>
         </div>`;
-        copyLines.push(`橫向包角（${trimMaterial}）${hLen}cm：1隻`);
+        copyItem(`橫向包角（${trimMaterial}）：${hLen} × 1支`);
       }
     });
   }
@@ -1552,21 +1557,21 @@ function calcMats(){
         <span class="mat-lbl">${ridgeType} ${ridgeHalf}cm（總長${ridgeCm}cm，超過600對切）</span>
         <span class="mat-val">2 隻</span>
       </div>`;
-      copyLines.push(`${ridgeType} ${ridgeHalf}cm（總長${ridgeCm}對切）：2隻`);
+      copyItem(`${ridgeType}：${ridgeHalf} × 2支（總長${ridgeCm}對切）`);
     } else {
       h+=`<div class="mat-row">
         <span class="mat-lbl">${ridgeType} ${ridgeCm}cm<br><span style="color:#888;font-size:12px;">整支下料1隻；要切兩段就是 ${ridgeHalf}cm×2隻</span></span>
         <span class="mat-val">1 隻</span>
       </div>`;
-      copyLines.push(`${ridgeType} ${ridgeCm}cm：1隻（切兩段＝${ridgeHalf}cm×2隻）`);
+      copyItem(`${ridgeType}：${ridgeCm} × 1支（切兩段＝${ridgeHalf} × 2支）`);
     }
   }
 
   if(isLiuli){
     h+=`<div class="mat-row"><span class="mat-lbl">筵口瓦</span><span class="mat-val">${ts} 個</span></div>`;
     h+=`<div class="mat-row"><span class="mat-lbl">梅花頭</span><span class="mat-val">左右各 1 顆（共 2 顆）</span></div>`;
-    copyLines.push(`筵口瓦：${ts}個`);
-    copyLines.push('梅花頭：共2顆');
+    copyItem(`筵口瓦：${ts}個`);
+    copyItem('梅花頭：2顆');
   }
 
   h+=`</div>`;
@@ -1591,18 +1596,18 @@ function calcMats(){
   h+=`<div class="mat-row"><span class="mat-lbl">1.5" 鍍鋅角鐵（鎖外面包角用）</span><span class="mat-val">5 支</span></div>`;
   h+=`<div style="color:#666;font-size:12px;margin-top:6px;">包數＝浪板每4片1包（至少3包）、C鋼螺絲與尖釘每間1包；角鐵固定5支</div>`;
   h+=`</div>`;
-  copyLines.push('--- 螺絲/釘 ---');
-  copyLines.push(`${panelScrewSize} 白鐵頭自攻螺絲（${panelType}浪板用）：${panelScrewBags}包`);
-  copyLines.push(`1" 自攻螺絲（C型鋼架接合）：${bldBags}包`);
-  copyLines.push(`1" 尖釘（封邊/收頭）：${bldBags}包`);
-  copyLines.push('1.5" 鍍鋅角鐵（鎖外面包角用）：5支');
+  copySec('螺絲／釘');
+  copyItem(`${panelScrewSize} 白鐵頭自攻螺絲（${panelType}浪板用）：${panelScrewBags}包`);
+  copyItem(`1" 自攻螺絲（C型鋼架接合）：${bldBags}包`);
+  copyItem(`1" 尖釘（封邊／收頭）：${bldBags}包`);
+  copyItem('1.5" 鍍鋅角鐵（鎖外面包角用）：5支');
 
   h+=`<div style="color:#555;font-size:12px;margin-top:8px;">⚠️ 估算值，施工前請現場核對</div>`;
 
   document.getElementById('matResult').innerHTML=h;
   document.getElementById('btnCopy').style.display='block';
   document.getElementById('copyOk').textContent='';
-  _copyText=copyLines.join('\n');
+  _copyText=copyLines.concat('','【各棟明細】（核對用，數量已含在上面）',detailLines).join('\n');
 }
 
 function copyMats(){

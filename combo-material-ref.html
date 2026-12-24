@@ -446,13 +446,14 @@
   }
 
   function asText(){
-    var data = rows(), out = [S + '×' + L + ' 組合屋 ' + N + ' 棟' + (F2 ? '（二樓）' : '') +
-      (HASBASE ? '' : '・要墊高'), ''];
-    var last = '';
+    var data = rows(), out = ['【組合屋材料清單】', '', '規格：' + S + '×' + L + (F2 ? '（二樓）' : ''),
+      '數量：' + N + ' 棟'];
+    if(!HASBASE) out.push('地基：要墊高');
+    var last = '', sec = 0, no = 0;
     data.forEach(function(r){
-      if(r.group !== last){ out.push('【' + r.group + '】'); last = r.group; }
-      out.push('・' + r.name + (r.qty ? ' ' + r.qty : '') + (r.est ? '（待確認）' : ''));
-      if(r.sub) out.push('   （' + r.sub.join('、') + '）');
+      if(r.group !== last){ out.push('', '一二三四五六七八九十'.charAt(sec++) + '、' + r.group); last = r.group; no = 0; }
+      out.push((++no) + '. ' + r.name + (r.qty ? '：' + r.qty : '') + (r.est ? '（待確認）' : ''));
+      if(r.sub) out.push('　 ' + r.sub.join('、'));
     });
     return out.join('\n');
   }
